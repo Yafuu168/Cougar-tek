@@ -41,7 +41,7 @@
     }
     .login-card {
       width: 100%;
-      max-width: 430px;
+      max-width: 420px;
       background: var(--card);
       border: 1px solid var(--border);
       border-radius: 12px;
@@ -80,11 +80,21 @@
       outline: none;
       border-color: var(--primary);
     }
-    .btn-row {
-      display: grid;
-      grid-template-columns: 1fr 1fr;
-      gap: 12px;
+    .btn-single {
+      width: 100%;
       margin-top: 20px;
+      padding: 11px 14px;
+      font-size: 15px;
+      font-weight: 600;
+      border: none;
+      border-radius: 8px;
+      cursor: pointer;
+      background: var(--primary);
+      color: #fff;
+      transition: background 0.15s ease;
+    }
+    .btn-single:hover:not(:disabled) {
+      background: var(--primary-hover);
     }
     button {
       padding: 9px 14px;
@@ -291,11 +301,11 @@
 </head>
 <body>
 
-  <!-- 畫面 1：登入畫面 -->
+  <!-- 畫面 1：單一按鈕登入畫面 -->
   <div id="loginScreen" class="login-wrap">
-    <div class="login-card">
+    <form class="login-card" onsubmit="event.preventDefault(); handleLogin();">
       <h1 class="login-title">Cougar 條碼取號系統</h1>
-      <p class="login-sub">請輸入帳號與密碼，並選擇對應身分登入</p>
+      <p class="login-sub">請輸入帳號與密碼，系統將自動辨識角色權限</p>
 
       <div class="form-group">
         <label for="loginAccount">帳號</label>
@@ -307,17 +317,12 @@
         <input id="loginPassword" type="password" placeholder="請輸入密碼" autocomplete="current-password" />
       </div>
 
-      <div class="btn-row">
-        <button id="btnVendorLogin" class="btn-vendor" type="button" onclick="handleLogin('V')">
-          廠商登入
-        </button>
-        <button id="btnAdminLogin" class="btn-admin" type="button" onclick="handleLogin('A')">
-          管理員登入
-        </button>
-      </div>
+      <button id="btnLogin" class="btn-single" type="submit">
+        登入
+      </button>
 
       <div id="loginMsg" class="msg"></div>
-    </div>
+    </form>
   </div>
 
   <!-- 登入後主容器（畫面 2 取號畫面 / 畫面 3 管理員維護畫面） -->
@@ -350,7 +355,7 @@
           </button>
         </div>
 
-        <select id="vendorFilter" style="display:none; width:180px;" onchange="renderPoTable()">
+        <select id="vendorFilter" style="display:none; width:190px;" onchange="renderPoTable()">
           <option value="ALL">全部供應商（vendor_key）</option>
           <option value="04">04 - 安吉唯沃家居</option>
           <option value="30">30 - 廣東因酷科技</option>
@@ -455,65 +460,54 @@
       el.className = `msg ${type}`;
     }
 
-    function setButtonsDisabled(disabled) {
-      document.getElementById("btnVendorLogin").disabled = disabled;
-      document.getElementById("btnAdminLogin").disabled = disabled;
+    function setLoginDisabled(disabled) {
+      const btn = document.getElementById("btnLogin");
+      if (btn) btn.disabled = disabled;
     }
 
-    async function handleLogin(expectedRole) {
+    async function handleLogin() {
       const account = document.getElementById("loginAccount").value.trim();
       const password = document.getElementById("loginPassword").value;
-      const entryName = expectedRole === "A" ? "管理員登入" : "廠商登入";
 
       if (!account || !password) {
-        showLoginMsg(`【${entryName}】請完整輸入帳號與密碼。`, "error");
+        showLoginMsg("請完整輸入帳號與密碼。", "error");
         return;
       }
 
-      setButtonsDisabled(true);
-      showLoginMsg(
-        expectedRole === "A"
-          ? "【管理員登入】正在驗證管理員帳號與權限..."
-          : "【廠商登入】正在驗證廠商帳號與條碼前兩碼...",
-        "info"
-      );
+      setLoginDisabled(true);
+      showLoginMsg("正在驗證帳號與權限...", "info");
 
       try {
         const { data, error } = await sbClient.rpc("cougar_verify_login", {
           p_login_account: account,
           p_password: password,
-          p_expected_role: expectedRole
+          p_expected_role: null
         });
 
         if (error) {
-          showLoginMsg(`【${entryName}】RPC 驗證錯誤：${error.message}`, "error");
+          showLoginMsg(`登入驗證錯誤：${error.message}`, "error");
           return;
         }
 
         if (!data || data.length === 0) {
-          showLoginMsg(
-            expectedRole === "A"
-              ? `【管理員登入失敗】帳號「${account}」密碼錯誤，或該帳號非管理員（A）。`
-              : `【廠商登入失敗】帳號「${account}」密碼錯誤，或該帳號非廠商（V）。`,
-            "error"
-          );
+          showLoginMsg("登入失敗：帳號或密碼錯誤，或帳號已停用。", "error");
           return;
         }
 
         currentSession = data[0];
-        const successText =
-          expectedRole === "A"
-            ? `【管理員登入成功】歡迎管理員 ${currentSession.login_account}（${currentSession.vendor_name || "管理端"}），可查詢全部 PO 並進入「管理員維護」。`
-            : `【廠商登入成功】歡迎廠商 ${currentSession.vendor_name || currentSession.login_account}（帳號：${currentSession.login_account}），鎖定 vendor_key / 條碼前兩碼「${currentSession.vendor_key}」。`;
+        const isAdmin = currentSession.role_code === "A";
+        const successText = isAdmin
+          ? `【管理員登入成功】歡迎 ${currentSession.login_account}（${currentSession.vendor_name || "管理端"}），可查詢全部 PO 並進入「管理員維護」。`
+          : `【廠商登入成功】歡迎 ${currentSession.vendor_name || currentSession.login_account}（帳號：${currentSession.login_account}），鎖定 vendor_key / 條碼前兩碼「${currentSession.vendor_key}」。`;
 
         showLoginMsg(successText, "ok");
         setTimeout(() => {
           enterApp(currentSession, successText);
         }, 400);
       } catch (err) {
-        showLoginMsg(`【${entryName}】連線例外：${err.message}`, "error");
+        showLoginMsg(`連線例外：${err.message}`, "error");
       } finally {
-        setButtonsDisabled(false);
+        setLoginDisabled(false);
       }
     }
 
@@ -701,7 +695,6 @@
         return;
       }
 
-      // 預先提示取號流程；正式建議改由後端/資料庫取號 RPC 原子累加 next_seq 並寫入明細
       resultEl.style.color = "#1d4ed8";
       resultEl.textContent =
         `已準備為 PO ${selectedPo.po_no}（行 ${selectedPo.line_no}）取號 ${qty} 筆，條碼前兩碼為「${selectedPo.vendor_key}」。請確認已建立取號 RPC 以完成序號區間（From ～ To）寫入。`;
