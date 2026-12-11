@@ -1,0 +1,341 @@
+<!DOCTYPE html>
+<html lang="zh-Hant">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Cougar 供應商條碼取號系統</title>
+  <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
+  <style>
+    :root {
+      --bg: #f4f7fa;
+      --card: #ffffff;
+      --primary: #1e3a5f;
+      --primary-hover: #152943;
+      --accent: #0f766e;
+      --accent-hover: #115e59;
+      --text: #1f2937;
+      --muted: #6b7280;
+      --border: #d1d5db;
+      --danger-bg: #fef2f2;
+      --danger-text: #b91c1c;
+      --ok-bg: #ecfdf5;
+      --ok-text: #065f46;
+    }
+    * { box-sizing: border-box; }
+    body {
+      margin: 0;
+      font-family: "Microsoft JhengHei", -apple-system, BlinkMacSystemFont, sans-serif;
+      background: var(--bg);
+      color: var(--text);
+    }
+    .login-wrap {
+      min-height: 100vh;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      padding: 24px;
+    }
+    .login-card {
+      width: 100%;
+      max-width: 420px;
+      background: var(--card);
+      border: 1px solid var(--border);
+      border-radius: 12px;
+      padding: 28px;
+      box-shadow: 0 8px 24px rgba(15, 23, 42, 0.08);
+    }
+    .login-title {
+      margin: 0 0 6px;
+      font-size: 20px;
+      font-weight: 700;
+      color: var(--primary);
+    }
+    .login-sub {
+      margin: 0 0 22px;
+      font-size: 13px;
+      color: var(--muted);
+    }
+    .form-group {
+      margin-bottom: 16px;
+    }
+    label {
+      display: block;
+      font-size: 13px;
+      font-weight: 600;
+      margin-bottom: 6px;
+    }
+    input {
+      width: 100%;
+      padding: 10px 12px;
+      font-size: 14px;
+      border: 1px solid var(--border);
+      border-radius: 8px;
+    }
+    input:focus {
+      outline: none;
+      border-color: var(--primary);
+    }
+    .btn-row {
+      display: grid;
+      grid-template-columns: 1fr 1fr;
+      gap: 12px;
+      margin-top: 20px;
+    }
+    button {
+      padding: 11px 14px;
+      font-size: 14px;
+      font-weight: 600;
+      border: none;
+      border-radius: 8px;
+      cursor: pointer;
+      transition: background 0.15s ease;
+    }
+    button:disabled {
+      opacity: 0.6;
+      cursor: not-allowed;
+    }
+    .btn-vendor {
+      background: var(--accent);
+      color: #fff;
+    }
+    .btn-vendor:hover:not(:disabled) {
+      background: var(--accent-hover);
+    }
+    .btn-admin {
+      background: var(--primary);
+      color: #fff;
+    }
+    .btn-admin:hover:not(:disabled) {
+      background: var(--primary-hover);
+    }
+    .btn-secondary {
+      background: #e5e7eb;
+      color: #111827;
+    }
+    .msg {
+      margin-top: 14px;
+      padding: 10px 12px;
+      border-radius: 8px;
+      font-size: 13px;
+      display: none;
+    }
+    .msg.error {
+      display: block;
+      background: var(--danger-bg);
+      color: var(--danger-text);
+    }
+    .msg.ok {
+      display: block;
+      background: var(--ok-bg);
+      color: var(--ok-text);
+    }
+
+    /* 登入後主畫面列 */
+    .app-wrap {
+      display: none;
+      max-width: 1280px;
+      margin: 0 auto;
+      padding: 20px;
+    }
+    .topbar {
+      display: flex;
+      flex-wrap: wrap;
+      justify-content: space-between;
+      align-items: center;
+      gap: 12px;
+      background: var(--card);
+      border: 1px solid var(--border);
+      border-radius: 10px;
+      padding: 14px 18px;
+      margin-bottom: 18px;
+    }
+    .session-info {
+      font-size: 14px;
+    }
+    .badge {
+      display: inline-block;
+      padding: 2px 8px;
+      border-radius: 999px;
+      font-size: 12px;
+      font-weight: 700;
+      background: #e0f2fe;
+      color: #0369a1;
+      margin-left: 6px;
+    }
+    .topbar-actions {
+      display: flex;
+      gap: 10px;
+    }
+    .panel {
+      background: var(--card);
+      border: 1px solid var(--border);
+      border-radius: 10px;
+      padding: 20px;
+    }
+  </style>
+</head>
+<body>
+
+  <!-- 畫面 1：登入畫面 -->
+  <div id="loginScreen" class="login-wrap">
+    <div class="login-card">
+      <h1 class="login-title">Cougar 條碼取號系統</h1>
+      <p class="login-sub">請輸入帳號與密碼，並選擇對應身分登入</p>
+
+      <div class="form-group">
+        <label for="loginAccount">帳號</label>
+        <input id="loginAccount" type="text" placeholder="例如：V04、V30 或 HEC" autocomplete="username" />
+      </div>
+
+      <div class="form-group">
+        <label for="loginPassword">密碼</label>
+        <input id="loginPassword" type="password" placeholder="請輸入密碼" autocomplete="current-password" />
+      </div>
+
+      <div class="btn-row">
+        <button id="btnVendorLogin" class="btn-vendor" type="button" onclick="handleLogin('V')">
+          廠商登入
+        </button>
+        <button id="btnAdminLogin" class="btn-admin" type="button" onclick="handleLogin('A')">
+          管理員登入
+        </button>
+      </div>
+
+      <div id="loginMsg" class="msg"></div>
+    </div>
+  </div>
+
+  <!-- 登入後主容器（畫面 2 取號畫面 / 畫面 3 管理員維護畫面） -->
+  <div id="appScreen" class="app-wrap">
+    <div class="topbar">
+      <div class="session-info" id="sessionInfo"></div>
+      <div class="topbar-actions">
+        <button id="btnToScreen3" class="btn-admin" type="button" style="display:none;" onclick="switchView('screen3')">
+          管理員維護
+        </button>
+        <button id="btnToScreen2" class="btn-secondary" type="button" style="display:none;" onclick="switchView('screen2')">
+          返回取號畫面
+        </button>
+        <button class="btn-secondary" type="button" onclick="handleLogout()">登出</button>
+      </div>
+    </div>
+
+    <!-- 畫面 2：取號畫面（下一步補齊完整查詢、VIEW與取號區） -->
+    <div id="screen2" class="panel">
+      <h2>畫面 2：PO 查詢與條碼取號</h2>
+      <p id="screen2Hint"></p>
+    </div>
+
+    <!-- 畫面 3：管理員維護畫面（下一步補齊取號紀錄檔與流水號檔維護） -->
+    <div id="screen3" class="panel" style="display:none;">
+      <h2>畫面 3：管理員維護畫面</h2>
+      <p>可維護廠商取號紀錄檔（<code>cougar_serial_allocations</code> / <code>cougar_serial_allocations_V</code>）與流水號進度檔（<code>cougar_serial_progress</code>）。</p>
+    </div>
+  </div>
+
+  <script>
+    // 請替換為你的 Supabase 專案設定
+    const SUPABASE_URL = "https://YOUR-PROJECT-ID.supabase.co";
+    const SUPABASE_ANON_KEY = "YOUR-ANON-KEY";
+    const sbClient = window.supabase.createClient(SUPABASE_URL, SUPABASE_ANON_KEY);
+
+    let currentSession = null;
+
+    function showLoginMsg(text, type = "error") {
+      const el = document.getElementById("loginMsg");
+      el.textContent = text;
+      el.className = `msg ${type}`;
+    }
+
+    function setButtonsDisabled(disabled) {
+      document.getElementById("btnVendorLogin").disabled = disabled;
+      document.getElementById("btnAdminLogin").disabled = disabled;
+    }
+
+    async function handleLogin(expectedRole) {
+      const account = document.getElementById("loginAccount").value.trim();
+      const password = document.getElementById("loginPassword").value;
+
+      if (!account || !password) {
+        showLoginMsg("請完整輸入帳號與密碼。");
+        return;
+      }
+
+      setButtonsDisabled(true);
+      showLoginMsg("驗證中...", "ok");
+
+      try {
+        const { data, error } = await sbClient.rpc("cougar_verify_login", {
+          p_login_account: account,
+          p_password: password,
+          p_expected_role: expectedRole
+        });
+
+        if (error) {
+          showLoginMsg(`登入驗證發生錯誤：${error.message}`);
+          return;
+        }
+
+        if (!data || data.length === 0) {
+          const roleLabel = expectedRole === "A" ? "管理員" : "廠商";
+          showLoginMsg(`帳號、密碼或「${roleLabel}」身分不符，請重新確認。`);
+          return;
+        }
+
+        currentSession = data[0];
+        enterApp(currentSession);
+      } catch (err) {
+        showLoginMsg(`連線失敗：${err.message}`);
+      } finally {
+        setButtonsDisabled(false);
+      }
+    }
+
+    function enterApp(user) {
+      document.getElementById("loginScreen").style.display = "none";
+      document.getElementById("appScreen").style.display = "block";
+
+      const isAdmin = user.role_code === "A";
+      const roleText = isAdmin ? "管理員" : "廠商";
+      document.getElementById("sessionInfo").innerHTML =
+        `登入帳號：<strong>${user.login_account}</strong>（${user.vendor_name || ""}）` +
+        `<span class="badge">${roleText}</span>` +
+        `<span class="badge">vendor_key / 前兩碼：${user.vendor_key}</span>`;
+
+      document.getElementById("btnToScreen3").style.display = isAdmin ? "inline-block" : "none";
+
+      if (isAdmin) {
+        document.getElementById("screen2Hint").textContent =
+          `目前以管理員身分登入（vendor_key = ${user.vendor_key}），可檢視全部 PO 與單據，亦可切至「管理員維護」。`;
+      } else {
+        document.getElementById("screen2Hint").textContent =
+          `目前以廠商身分登入，PO 查詢限制與條碼前置 2 碼皆為「${user.vendor_key}」。`;
+      }
+
+      switchView("screen2");
+    }
+
+    function switchView(viewId) {
+      const isAdmin = currentSession && currentSession.role_code === "A";
+      if (viewId === "screen3" && !isAdmin) {
+        return;
+      }
+      document.getElementById("screen2").style.display = viewId === "screen2" ? "block" : "none";
+      document.getElementById("screen3").style.display = viewId === "screen3" ? "block" : "none";
+
+      if (isAdmin) {
+        document.getElementById("btnToScreen3").style.display = viewId === "screen2" ? "inline-block" : "none";
+        document.getElementById("btnToScreen2").style.display = viewId === "screen3" ? "inline-block" : "none";
+      }
+    }
+
+    function handleLogout() {
+      currentSession = null;
+      document.getElementById("loginPassword").value = "";
+      document.getElementById("loginMsg").className = "msg";
+      document.getElementById("appScreen").style.display = "none";
+      document.getElementById("loginScreen").style.display = "flex";
+    }
+  </script>
+</body>
+</html>
