@@ -20,6 +20,8 @@
       --danger-text: #b91c1c;
       --ok-bg: #ecfdf5;
       --ok-text: #065f46;
+      --info-bg: #eff6ff;
+      --info-text: #1d4ed8;
     }
     * { box-sizing: border-box; }
     body {
@@ -28,6 +30,8 @@
       background: var(--bg);
       color: var(--text);
     }
+
+    /* 畫面 1：登入畫面 */
     .login-wrap {
       min-height: 100vh;
       display: flex;
@@ -37,7 +41,7 @@
     }
     .login-card {
       width: 100%;
-      max-width: 420px;
+      max-width: 430px;
       background: var(--card);
       border: 1px solid var(--border);
       border-radius: 12px;
@@ -64,14 +68,15 @@
       font-weight: 600;
       margin-bottom: 6px;
     }
-    input {
+    input, select {
       width: 100%;
-      padding: 10px 12px;
+      padding: 9px 12px;
       font-size: 14px;
       border: 1px solid var(--border);
       border-radius: 8px;
+      background: #fff;
     }
-    input:focus {
+    input:focus, select:focus {
       outline: none;
       border-color: var(--primary);
     }
@@ -82,7 +87,7 @@
       margin-top: 20px;
     }
     button {
-      padding: 11px 14px;
+      padding: 9px 14px;
       font-size: 14px;
       font-weight: 600;
       border: none;
@@ -112,11 +117,16 @@
       background: #e5e7eb;
       color: #111827;
     }
+    .btn-small {
+      padding: 6px 10px;
+      font-size: 13px;
+    }
     .msg {
       margin-top: 14px;
       padding: 10px 12px;
       border-radius: 8px;
       font-size: 13px;
+      line-height: 1.5;
       display: none;
     }
     .msg.error {
@@ -129,11 +139,16 @@
       background: var(--ok-bg);
       color: var(--ok-text);
     }
+    .msg.info {
+      display: block;
+      background: var(--info-bg);
+      color: var(--info-text);
+    }
 
-    /* 登入後主畫面列 */
+    /* 登入後主畫面 */
     .app-wrap {
       display: none;
-      max-width: 1280px;
+      max-width: 1400px;
       margin: 0 auto;
       padding: 20px;
     }
@@ -171,6 +186,106 @@
       border: 1px solid var(--border);
       border-radius: 10px;
       padding: 20px;
+      margin-bottom: 18px;
+    }
+    .panel-title {
+      margin: 0 0 8px;
+      font-size: 18px;
+      color: var(--primary);
+    }
+    .hint {
+      margin: 0 0 16px;
+      font-size: 13px;
+      color: var(--muted);
+      line-height: 1.5;
+    }
+
+    /* 查詢列 */
+    .filter-bar {
+      display: flex;
+      flex-wrap: wrap;
+      gap: 12px;
+      align-items: center;
+      margin-bottom: 14px;
+    }
+    .tab-group {
+      display: inline-flex;
+      border: 1px solid var(--border);
+      border-radius: 8px;
+      overflow: hidden;
+    }
+    .tab-btn {
+      border-radius: 0;
+      background: #f9fafb;
+      color: var(--text);
+      padding: 8px 14px;
+      font-size: 13px;
+    }
+    .tab-btn.active {
+      background: var(--primary);
+      color: #fff;
+    }
+    .search-input {
+      min-width: 260px;
+      flex: 1;
+      max-width: 420px;
+    }
+
+    /* 表格與取號區 */
+    .table-wrap {
+      overflow-x: auto;
+      border: 1px solid var(--border);
+      border-radius: 8px;
+    }
+    table {
+      width: 100%;
+      border-collapse: collapse;
+      font-size: 13px;
+    }
+    th, td {
+      padding: 9px 10px;
+      border-bottom: 1px solid #e5e7eb;
+      text-align: left;
+      white-space: nowrap;
+    }
+    th {
+      background: #f8fafc;
+      font-weight: 700;
+      color: #334155;
+    }
+    tr.selected-row {
+      background: #f0f9ff;
+    }
+    .alloc-box {
+      margin-top: 16px;
+      padding: 14px 16px;
+      border: 1px solid #cbd5e1;
+      border-radius: 8px;
+      background: #f8fafc;
+      display: flex;
+      flex-wrap: wrap;
+      align-items: center;
+      justify-content: space-between;
+      gap: 14px;
+    }
+    .alloc-controls {
+      display: flex;
+      flex-wrap: wrap;
+      align-items: center;
+      gap: 10px;
+    }
+    .qty-input {
+      width: 110px;
+    }
+    .result-box {
+      font-size: 13px;
+      font-weight: 600;
+      color: var(--ok-text);
+    }
+    .status-text {
+      margin-top: 10px;
+      font-size: 13px;
+      color: var(--muted);
     }
   </style>
 </head>
@@ -220,5 +335,426 @@
       </div>
     </div>
 
-    <!-- 畫面 2：取號畫面（下一步補齊完整查詢、VIEW與取號區） -->
-    <div id="screen2"
+    <!-- 畫面 2：取號畫面 -->
+    <div id="screen2" class="panel">
+      <h2 class="panel-title">畫面 2：PO 查詢與條碼取號</h2>
+      <p class="hint" id="screen2Hint"></p>
+
+      <div class="filter-bar">
+        <div class="tab-group">
+          <button id="tabOpenPo" class="tab-btn active" type="button" onclick="setPoScope('OPEN')">
+            未結 PO
+          </button>
+          <button id="tabAllPo" class="tab-btn" type="button" onclick="setPoScope('ALL')">
+            全部 PO
+          </button>
+        </div>
+
+        <select id="vendorFilter" style="display:none; width:180px;" onchange="renderPoTable()">
+          <option value="ALL">全部供應商（vendor_key）</option>
+          <option value="04">04 - 安吉唯沃家居</option>
+          <option value="30">30 - 廣東因酷科技</option>
+        </select>
+
+        <input
+          id="poSearchInput"
+          class="search-input"
+          type="text"
+          placeholder="模糊搜尋：PO 單號、料號、機種／分類、日期碼..."
+          oninput="renderPoTable()"
+        />
+
+        <button class="btn-secondary btn-small" type="button" onclick="loadPoList()">重新查詢</button>
+      </div>
+
+      <div class="table-wrap">
+        <table>
+          <thead>
+            <tr>
+              <th>選取</th>
+              <th>vendor_key</th>
+              <th>廠商名稱</th>
+              <th>PO 單號</th>
+              <th>行號</th>
+              <th>料號</th>
+              <th>分類／機種</th>
+              <th>PO 數量</th>
+              <th>已收數量</th>
+              <th>剩餘可收</th>
+            </tr>
+          </thead>
+          <tbody id="poTableBody">
+            <tr><td colspan="10">尚未載入 PO 資料</td></tr>
+          </tbody>
+        </table>
+      </div>
+      <div id="poStatus" class="status-text"></div>
+
+      <!-- VIEW 旁邊取號與結果顯示區 -->
+      <div class="alloc-box">
+        <div class="alloc-controls">
+          <span>已選單據：<strong id="selectedPoLabel">尚未選取 PO</strong></span>
+          <label for="allocQty" style="margin:0;">取號數量：</label>
+          <input id="allocQty" class="qty-input" type="number" min="1" step="1" placeholder="輸入數量" />
+          <button id="btnAllocate" class="btn-vendor" type="button" onclick="handleAllocateSerial()">
+            取號
+          </button>
+        </div>
+        <div id="allocResult" class="result-box">取號結果（From ～ To）將顯示於此</div>
+      </div>
+
+      <h3 style="margin:22px 0 10px; font-size:16px; color:#334155;">取號紀錄檢視（cougar_serial_allocations_V）</h3>
+      <div class="table-wrap">
+        <table>
+          <thead>
+            <tr>
+              <th>alloc_id</th>
+              <th>vendor_key</th>
+              <th>PO 單號</th>
+              <th>料號</th>
+              <th>序號（serial_no）</th>
+              <th>前兩碼</th>
+              <th>日期碼</th>
+              <th>機種碼</th>
+              <th>取號數量</th>
+              <th>建立時間</th>
+            </tr>
+          </thead>
+          <tbody id="allocViewBody">
+            <tr><td colspan="10">尚無取號紀錄</td></tr>
+          </tbody>
+        </table>
+      </div>
+    </div>
+
+    <!-- 畫面 3：管理員維護畫面 -->
+    <div id="screen3" class="panel" style="display:none;">
+      <h2 class="panel-title">畫面 3：管理員維護畫面</h2>
+      <p class="hint">
+        僅限管理員（<code>role_code = 'A'</code>）操作。可維護廠商取號紀錄檔（<code>cougar_serial_allocations</code> / <code>cougar_serial_allocations_V</code>）與機種流水碼進度檔（<code>cougar_serial_progress</code>）。
+      </p>
+      <div class="msg info" style="display:block;">
+        管理員維護模組已預留切換入口，下一步可接續流水號進度調整（<code>next_seq</code> / <code>is_active</code>）與取號紀錄查詢／作廢維護。
+      </div>
+    </div>
+  </div>
+
+  <script>
+    const SUPABASE_URL = "https://mdegjcsoktuzgkaqjjce.supabase.co";
+    const SUPABASE_ANON_KEY = "sb_publishable_Ak265Q0gSc0nufTe07B6Pg_6jZR8WlG";
+    const sbClient = window.supabase.createClient(SUPABASE_URL, SUPABASE_ANON_KEY);
+
+    let currentSession = null;
+    let poScope = "OPEN"; // 'OPEN' 未結 PO / 'ALL' 全部 PO
+    let allPoRows = [];
+    let selectedPo = null;
+
+    function showLoginMsg(text, type = "error") {
+      const el = document.getElementById("loginMsg");
+      el.innerHTML = text;
+      el.className = `msg ${type}`;
+    }
+
+    function setButtonsDisabled(disabled) {
+      document.getElementById("btnVendorLogin").disabled = disabled;
+      document.getElementById("btnAdminLogin").disabled = disabled;
+    }
+
+    async function handleLogin(expectedRole) {
+      const account = document.getElementById("loginAccount").value.trim();
+      const password = document.getElementById("loginPassword").value;
+      const entryName = expectedRole === "A" ? "管理員登入" : "廠商登入";
+
+      if (!account || !password) {
+        showLoginMsg(`【${entryName}】請完整輸入帳號與密碼。`, "error");
+        return;
+      }
+
+      setButtonsDisabled(true);
+      showLoginMsg(
+        expectedRole === "A"
+          ? "【管理員登入】正在驗證管理員帳號與權限..."
+          : "【廠商登入】正在驗證廠商帳號與條碼前兩碼...",
+        "info"
+      );
+
+      try {
+        const { data, error } = await sbClient.rpc("cougar_verify_login", {
+          p_login_account: account,
+          p_password: password,
+          p_expected_role: expectedRole
+        });
+
+        if (error) {
+          showLoginMsg(`【${entryName}】RPC 驗證錯誤：${error.message}`, "error");
+          return;
+        }
+
+        if (!data || data.length === 0) {
+          showLoginMsg(
+            expectedRole === "A"
+              ? `【管理員登入失敗】帳號「${account}」密碼錯誤，或該帳號非管理員（A）。`
+              : `【廠商登入失敗】帳號「${account}」密碼錯誤，或該帳號非廠商（V）。`,
+            "error"
+          );
+          return;
+        }
+
+        currentSession = data[0];
+        const successText =
+          expectedRole === "A"
+            ? `【管理員登入成功】歡迎管理員 ${currentSession.login_account}（${currentSession.vendor_name || "管理端"}），可查詢全部 PO 並進入「管理員維護」。`
+            : `【廠商登入成功】歡迎廠商 ${currentSession.vendor_name || currentSession.login_account}（帳號：${currentSession.login_account}），鎖定 vendor_key / 條碼前兩碼「${currentSession.vendor_key}」。`;
+
+        showLoginMsg(successText, "ok");
+        setTimeout(() => {
+          enterApp(currentSession, successText);
+        }, 400);
+      } catch (err) {
+        showLoginMsg(`【${entryName}】連線例外：${err.message}`, "error");
+      } finally {
+        setButtonsDisabled(false);
+      }
+    }
+
+    function enterApp(user, welcomeMsg = "") {
+      document.getElementById("loginScreen").style.display = "none";
+      document.getElementById("appScreen").style.display = "block";
+
+      const isAdmin = user.role_code === "A";
+      const roleText = isAdmin ? "管理員" : "廠商";
+      document.getElementById("sessionInfo").innerHTML =
+        `登入帳號：<strong>${user.login_account}</strong>（${user.vendor_name || ""}）` +
+        `<span class="badge">${roleText}</span>` +
+        `<span class="badge">vendor_key / 前兩碼：${user.vendor_key}</span>`;
+
+      document.getElementById("btnToScreen3").style.display = isAdmin ? "inline-block" : "none";
+      document.getElementById("vendorFilter").style.display = isAdmin ? "inline-block" : "none";
+
+      if (isAdmin) {
+        document.getElementById("screen2Hint").innerHTML =
+          `${welcomeMsg}<br>目前以<strong>管理員</strong>身分操作，可檢視全部 PO 與單據，亦可點擊上方「管理員維護」切換至畫面 3。`;
+      } else {
+        document.getElementById("screen2Hint").innerHTML =
+          `${welcomeMsg}<br>目前以<strong>廠商</strong>身分操作，PO 查詢與條碼前置 2 碼皆限制為「<strong>${user.vendor_key}</strong>」。`;
+      }
+
+      switchView("screen2");
+      loadPoList();
+      loadAllocView();
+    }
+
+    function switchView(viewId) {
+      const isAdmin = currentSession && currentSession.role_code === "A";
+      if (viewId === "screen3" && !isAdmin) {
+        return;
+      }
+      document.getElementById("screen2").style.display = viewId === "screen2" ? "block" : "none";
+      document.getElementById("screen3").style.display = viewId === "screen3" ? "block" : "none";
+
+      if (isAdmin) {
+        document.getElementById("btnToScreen3").style.display = viewId === "screen2" ? "inline-block" : "none";
+        document.getElementById("btnToScreen2").style.display = viewId === "screen3" ? "inline-block" : "none";
+      }
+    }
+
+    function handleLogout() {
+      currentSession = null;
+      allPoRows = [];
+      selectedPo = null;
+      document.getElementById("loginPassword").value = "";
+      document.getElementById("loginMsg").className = "msg";
+      document.getElementById("appScreen").style.display = "none";
+      document.getElementById("loginScreen").style.display = "flex";
+    }
+
+    function setPoScope(scope) {
+      poScope = scope;
+      document.getElementById("tabOpenPo").classList.toggle("active", scope === "OPEN");
+      document.getElementById("tabAllPo").classList.toggle("active", scope === "ALL");
+      renderPoTable();
+    }
+
+    async function loadPoList() {
+      if (!currentSession) return;
+      const statusEl = document.getElementById("poStatus");
+      statusEl.textContent = "查詢 PO 中...";
+
+      try {
+        let query = sbClient
+          .from("cougar_po_sync")
+          .select("*")
+          .order("po_no", { ascending: true })
+          .order("line_no", { ascending: true });
+
+        if (currentSession.role_code !== "A") {
+          query = query.eq("vendor_key", currentSession.vendor_key);
+        }
+
+        const { data, error } = await query;
+        if (error) {
+          statusEl.textContent = `查詢 PO 失敗：${error.message}`;
+          return;
+        }
+
+        allPoRows = data || [];
+        renderPoTable();
+      } catch (err) {
+        statusEl.textContent = `查詢 PO 例外：${err.message}`;
+      }
+    }
+
+    function renderPoTable() {
+      const tbody = document.getElementById("poTableBody");
+      const statusEl = document.getElementById("poStatus");
+      const kw = document.getElementById("poSearchInput").value.trim().toLowerCase();
+      const vendorFilter =
+        currentSession && currentSession.role_code === "A"
+          ? document.getElementById("vendorFilter").value
+          : "ALL";
+
+      const filtered = allPoRows.filter((row) => {
+        const poQty = Number(row.po_qty || 0);
+        const rcvQty = Number(row.rcv_qty || 0);
+
+        if (poScope === "OPEN" && rcvQty >= poQty) {
+          return false;
+        }
+        if (vendorFilter !== "ALL" && String(row.vendor_key) !== vendorFilter) {
+          return false;
+        }
+        if (kw) {
+          const hay = [
+            row.vendor_key,
+            row.vendor_name,
+            row.po_no,
+            row.line_no,
+            row.item_no,
+            row.category_segment
+          ]
+            .filter(Boolean)
+            .join(" ")
+            .toLowerCase();
+          if (!hay.includes(kw)) return false;
+        }
+        return true;
+      });
+
+      if (filtered.length === 0) {
+        tbody.innerHTML = `<tr><td colspan="10">查無符合條件的 PO 資料</td></tr>`;
+        statusEl.textContent = `共 0 筆 PO（模式：${poScope === "OPEN" ? "未結 PO" : "全部 PO"}）`;
+        return;
+      }
+
+      tbody.innerHTML = filtered
+        .map((row) => {
+          const poQty = Number(row.po_qty || 0);
+          const rcvQty = Number(row.rcv_qty || 0);
+          const remQty = Math.max(poQty - rcvQty, 0);
+          const isSel = selectedPo && selectedPo.sync_id === row.sync_id;
+
+          return `
+            <tr class="${isSel ? "selected-row" : ""}">
+              <td>
+                <button class="btn-secondary btn-small" type="button" onclick="selectPo(${row.sync_id})">
+                  ${isSel ? "已選取" : "選取"}
+                </button>
+              </td>
+              <td>${row.vendor_key || ""}</td>
+              <td>${row.vendor_name || ""}</td>
+              <td><strong>${row.po_no || ""}</strong></td>
+              <td>${row.line_no ?? ""}</td>
+              <td>${row.item_no || ""}</td>
+              <td>${row.category_segment || ""}</td>
+              <td>${poQty}</td>
+              <td>${rcvQty}</td>
+              <td>${remQty}</td>
+            </tr>
+          `;
+        })
+        .join("");
+
+      statusEl.textContent = `顯示 ${filtered.length} 筆 PO（模式：${poScope === "OPEN" ? "未結 PO" : "全部 PO"}）`;
+    }
+
+    function selectPo(syncId) {
+      const found = allPoRows.find((r) => r.sync_id === syncId);
+      if (!found) return;
+      selectedPo = found;
+      document.getElementById("selectedPoLabel").textContent =
+        `${found.po_no} / 行 ${found.line_no}（料號：${found.item_no}，vendor_key：${found.vendor_key}）`;
+      renderPoTable();
+    }
+
+    async function handleAllocateSerial() {
+      const resultEl = document.getElementById("allocResult");
+      if (!selectedPo) {
+        resultEl.style.color = "#b91c1c";
+        resultEl.textContent = "請先選取一筆 PO。";
+        return;
+      }
+
+      const qty = Number(document.getElementById("allocQty").value);
+      if (!Number.isInteger(qty) || qty <= 0) {
+        resultEl.style.color = "#b91c1c";
+        resultEl.textContent = "請輸入大於 0 的整數取號數量。";
+        return;
+      }
+
+      // 預先提示取號流程；正式建議改由後端/資料庫取號 RPC 原子累加 next_seq 並寫入明細
+      resultEl.style.color = "#1d4ed8";
+      resultEl.textContent =
+        `已準備為 PO ${selectedPo.po_no}（行 ${selectedPo.line_no}）取號 ${qty} 筆，條碼前兩碼為「${selectedPo.vendor_key}」。請確認已建立取號 RPC 以完成序號區間（From ～ To）寫入。`;
+    }
+
+    async function loadAllocView() {
+      if (!currentSession) return;
+      const tbody = document.getElementById("allocViewBody");
+
+      try {
+        let query = sbClient
+          .from("cougar_serial_allocations_v")
+          .select("*")
+          .order("alloc_id", { ascending: false })
+          .limit(50);
+
+        if (currentSession.role_code !== "A") {
+          query = query.eq("vendor_key", currentSession.vendor_key);
+        }
+
+        const { data, error } = await query;
+        if (error) {
+          tbody.innerHTML = `<tr><td colspan="10">載入取號檢視表失敗：${error.message}</td></tr>`;
+          return;
+        }
+
+        if (!data || data.length === 0) {
+          tbody.innerHTML = `<tr><td colspan="10">目前尚無取號紀錄</td></tr>`;
+          return;
+        }
+
+        tbody.innerHTML = data
+          .map(
+            (r) => `
+            <tr>
+              <td>${r.alloc_id ?? ""}</td>
+              <td>${r.vendor_key ?? ""}</td>
+              <td>${r.po_no ?? ""}</td>
+              <td>${r.item_no ?? ""}</td>
+              <td><strong>${r.serial_no ?? ""}</strong></td>
+              <td>${r.used_code ?? ""}</td>
+              <td>${r.date_code ?? ""}</td>
+              <td>${r.model_code ?? ""}</td>
+              <td>${r.prod_qty ?? ""}</td>
+              <td>${r.creation_date ?? ""}</td>
+            </tr>
+          `
+          )
+          .join("");
+      } catch (err) {
+        tbody.innerHTML = `<tr><td colspan="10">載入取號檢視表例外：${err.message}</td></tr>`;
+      }
+    }
+  </script>
+</body>
+</html>
