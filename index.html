@@ -273,10 +273,21 @@
       border-radius: 8px;
       background: #f8fafc;
       display: flex;
+      flex-direction: column;
+      gap: 12px;
+    }
+    .alloc-row-top {
+      display: flex;
+      flex-wrap: wrap;
+      align-items: center;
+      gap: 12px;
+    }
+    .alloc-row-bottom {
+      display: flex;
       flex-wrap: wrap;
       align-items: center;
       justify-content: space-between;
-      gap: 14px;
+      gap: 12px;
     }
     .alloc-controls {
       display: flex;
@@ -285,17 +296,17 @@
       gap: 10px;
     }
     .ym-input {
-      width: 150px;
+      width: 165px;
     }
     .qty-input {
-      width: 110px;
+      width: 115px;
     }
     .meta-tag {
       font-size: 13px;
       color: #334155;
       background: #fff;
       border: 1px solid #e2e8f0;
-      padding: 5px 9px;
+      padding: 5px 10px;
       border-radius: 6px;
     }
     .result-box {
@@ -406,12 +417,12 @@
       </div>
       <div id="poStatus" class="status-text"></div>
 
-      <!-- 生產年月（YYYY-MM）、可領用數防呆與取號操作區 -->
+      <!-- 下半部取號區：生產年月（YYYY-MM）、可領用數防呆與取號 -->
       <div class="alloc-box">
-        <div class="alloc-controls">
+        <div class="alloc-row-top">
           <span>已選單據：<strong id="selectedPoLabel">尚未選取 PO</strong></span>
 
-          <label for="prodYearMonth" style="margin:0;">生產年月：</label>
+          <label for="prodYearMonth" style="margin:0;">生產年月（YYYY-MM）：</label>
           <input
             id="prodYearMonth"
             class="ym-input"
@@ -420,24 +431,30 @@
           />
 
           <span class="meta-tag">
-            年月碼（3-6碼）：<strong id="ymCodePreview">-</strong>
+            年月碼（DB 編碼）：<strong id="ymCodePreview">-</strong>
           </span>
 
           <span class="meta-tag">
             可領用數：<strong id="availQtyPreview">-</strong>
           </span>
-
-          <label for="allocQty" style="margin:0;">取號數量：</label>
-          <input id="allocQty" class="qty-input" type="number" min="1" step="1" placeholder="輸入數量" />
-
-          <button id="btnAllocate" class="btn-vendor" type="button" onclick="handleAllocateSerial()">
-            取號
-          </button>
         </div>
-        <div id="allocResult" class="result-box">取號結果（From ～ To）將顯示於此</div>
+
+        <div class="alloc-row-bottom">
+          <div class="alloc-controls">
+            <label for="allocQty" style="margin:0;">取號數量：</label>
+            <input id="allocQty" class="qty-input" type="number" min="1" step="1" placeholder="輸入數量" />
+            <button id="btnAllocate" class="btn-vendor" type="button" onclick="handleAllocateSerial()">
+              取號
+            </button>
+          </div>
+          <div id="allocResult" class="result-box">取號結果（From ～ To）將顯示於此</div>
+        </div>
       </div>
 
-      <h3 style="margin:22px 0 10px; font-size:16px; color:#334155;">取號紀錄檢視（cougar_serial_allocations_v）</h3>
+      <div style="display:flex; align-items:center; justify-content:space-between; margin:22px 0 10px;">
+        <h3 style="margin:0; font-size:16px; color:#334155;">取號紀錄檢視（cougar_serial_allocations_v）</h3>
+        <button class="btn-secondary btn-small" type="button" onclick="loadAllocView()">重新查詢紀錄</button>
+      </div>
       <div class="table-wrap">
         <table>
           <thead>
@@ -529,29 +546,38 @@
       return `${y}-${m}`;
     }
 
-    // 依 YYYY-MM 換算第 3-6 碼（1-9 -> A-I, 0 -> J）
-    function encodeYearMonthJs(ymStr) {
-      const clean = String(ymStr || "").replace(/[^0-9]/g, "");
-      if (clean.length !== 6) return "";
-      const map = {
-        "1": "A", "2": "B", "3": "C", "4": "D", "5": "E",
-        "6": "F", "7": "G", "8": "H", "9": "I", "0": "J"
-      };
-      const yy = clean.slice(2, 4);
-      const mm = clean.slice(4, 6);
-      const mNum = Number(mm);
-      if (mNum < 1 || mNum > 12) return "";
-      return `${map[yy[0]]}${map[yy[1]]}${mm}`;
+    // 直接呼叫 Supabase DB Function cougar_encode_ym 取得年月碼
+    async function fetchEncodedYmFromDb(ymVal) {
+      const { data, error } = await sbClient.rpc("cougar_encode_ym", {
+        p_ym: ymVal
+      });
+      if (error || !data) {
+        throw new Error(error ? error.message : "無法取得年月碼");
+      }
+      return String(data);
     }
 
-    function updateYmCodePreview() {
+    async function updateYmCodePreview() {
       const ymEl = document.getElementById("prodYearMonth");
       const previewEl = document.getElementById("ymCodePreview");
       if (!ymEl || !previewEl) return;
+
       if (!ymEl.value) {
         ymEl.value = getCurrentYearMonth();
       }
-      previewEl.textContent = encodeYearMonthJs(ymEl.value) || "格式有誤";
+
+      const ymVal = ymEl.value.trim();
+      if (!/^\d{4}-\d{2}$/.test(ymVal)) {
+        previewEl.textContent = "格式有誤";
+        return;
+      }
+
+      previewEl.textContent = "查詢 DB 中...";
+      try {
+        previewEl.textContent = await fetchEncodedYmFromDb(ymVal);
+      } catch (_) {
+        previewEl.textContent = "計算失敗";
+      }
     }
 
     function getAvailableQty(poRow) {
@@ -642,7 +668,7 @@
       }
     }
 
-    function enterApp(user, welcomeMsg = "") {
+    async function enterApp(user, welcomeMsg = "") {
       document.getElementById("loginScreen").style.display = "none";
       document.getElementById("appScreen").style.display = "block";
 
@@ -666,17 +692,16 @@
           `${welcomeMsg}<br>目前以<strong>廠商</strong>身分操作，PO 查詢與條碼前置 2 碼皆嚴格限制為「<strong>${user.vendor_key}</strong>」。`;
       }
 
-      // 預設生產年月為今天年月
       const ymEl = document.getElementById("prodYearMonth");
       if (ymEl) {
         ymEl.value = getCurrentYearMonth();
       }
-      updateYmCodePreview();
       refreshAvailableQtyDisplay();
 
       switchView("screen2");
-      loadPoList();
-      loadAllocView();
+      await updateYmCodePreview();
+      await loadPoList();
+      await loadAllocView();
     }
 
     function switchView(viewId) {
@@ -896,15 +921,15 @@
       statusEl.textContent = `顯示 ${filtered.length} 筆 PO（模式：${poScope === "OPEN" ? "未結 PO" : "全部 PO"}）`;
     }
 
-    function selectPo(syncId) {
+    async function selectPo(syncId) {
       const found = allPoRows.find((r) => r.sync_id === syncId);
       if (!found) return;
       selectedPo = found;
       document.getElementById("selectedPoLabel").textContent =
         `${found.po_no} / 行 ${found.line_no}（料號：${found.item_no}，model_key：${found.model_key || "未設定"}）`;
-      updateYmCodePreview();
       refreshAvailableQtyDisplay();
       renderPoTable();
+      await updateYmCodePreview();
     }
 
     async function handleAllocateSerial() {
@@ -917,11 +942,10 @@
         return;
       }
 
-      const prodYearMonth = document.getElementById("prodYearMonth").value || getCurrentYearMonth();
-      const ymCode = encodeYearMonthJs(prodYearMonth);
-      if (!ymCode) {
+      const prodYearMonth = (document.getElementById("prodYearMonth").value || "").trim();
+      if (!/^\d{4}-\d{2}$/.test(prodYearMonth)) {
         resultEl.style.color = "#b91c1c";
-        resultEl.textContent = "防呆提示：請選擇正確的生產年月（YYYY-MM）。";
+        resultEl.textContent = "防呆提示：請輸入或選擇正確的生產年月（YYYY-MM）。";
         return;
       }
 
@@ -948,7 +972,7 @@
 
       btnEl.disabled = true;
       resultEl.style.color = "#1d4ed8";
-      resultEl.textContent = "正在寫入取號紀錄與核發序號...";
+      resultEl.textContent = "正在呼叫 DB 取號並寫入紀錄...";
 
       try {
         const { data, error } = await sbClient.rpc("cougar_allocate_serial", {
@@ -986,7 +1010,6 @@
       const tbody = document.getElementById("allocViewBody");
 
       try {
-        // 先彙整各 sync_id 已核發數量，供計算可領用數防呆
         let sumQuery = sbClient
           .from("cougar_serial_allocations")
           .select("sync_id, prod_qty");
