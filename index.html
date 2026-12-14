@@ -355,17 +355,16 @@
           </button>
         </div>
 
-        <select id="vendorFilter" style="display:none; width:190px;" onchange="renderPoTable()">
+        <!-- 僅管理員顯示供應商挑選下拉選單 -->
+        <select id="vendorFilter" style="display:none; width:260px;" onchange="renderPoTable()">
           <option value="ALL">全部供應商（vendor_key）</option>
-          <option value="04">04 - 安吉唯沃家居</option>
-          <option value="30">30 - 廣東因酷科技</option>
         </select>
 
         <input
           id="poSearchInput"
           class="search-input"
           type="text"
-          placeholder="模糊搜尋：PO 單號、料號、機種／分類、日期碼..."
+          placeholder="模糊搜尋：廠商名稱、PO 單號、料號、機種／分類..."
           oninput="renderPoTable()"
         />
 
@@ -432,15 +431,51 @@
       </div>
     </div>
 
-    <!-- 畫面 3：管理員維護畫面 -->
+    <!-- 畫面 3：管理員維護與登入紀錄畫面 -->
     <div id="screen3" class="panel" style="display:none;">
-      <h2 class="panel-title">畫面 3：管理員維護畫面</h2>
+      <h2 class="panel-title">畫面 3：管理員維護與廠商登入紀錄</h2>
       <p class="hint">
-        僅限管理員（<code>role_code = 'A'</code>）操作。可維護廠商取號紀錄檔（<code>cougar_serial_allocations</code> / <code>cougar_serial_allocations_V</code>）與機種流水碼進度檔（<code>cougar_serial_progress</code>）。
+        僅限管理員（<code>role_code = 'A'</code>）操作與檢視。每次登入驗證皆由資料庫 RPC 自動寫入 <code>cougar_login_logs</code>。
       </p>
-      <div class="msg info" style="display:block;">
-        管理員維護模組已預留切換入口，下一步可接續流水號進度調整（<code>next_seq</code> / <code>is_active</code>）與取號紀錄查詢／作廢維護。
+
+      <h3 style="margin:18px 0 10px; font-size:16px; color:#334155;">廠商／管理員登入紀錄（cougar_login_logs）</h3>
+      <div class="filter-bar">
+        <select id="logStatusFilter" style="width:170px;" onchange="loadLoginLogs()">
+          <option value="ALL">全部登入狀態</option>
+          <option value="SUCCESS">僅成功（SUCCESS）</option>
+          <option value="FAIL">僅失敗（FAIL）</option>
+        </select>
+        <input
+          id="logSearchInput"
+          class="search-input"
+          type="text"
+          placeholder="搜尋登入帳號、vendor_key、廠商名稱、失敗原因..."
+          oninput="renderLoginLogs()"
+        />
+        <button class="btn-secondary btn-small" type="button" onclick="loadLoginLogs()">重新整理紀錄</button>
       </div>
+
+      <div class="table-wrap">
+        <table>
+          <thead>
+            <tr>
+              <th>log_id</th>
+              <th>登入時間</th>
+              <th>登入帳號</th>
+              <th>vendor_key</th>
+              <th>廠商名稱</th>
+              <th>角色</th>
+              <th>狀態</th>
+              <th>失敗原因</th>
+              <th>瀏覽器 / 裝置資訊</th>
+            </tr>
+          </thead>
+          <tbody id="loginLogBody">
+            <tr><td colspan="9">尚未載入登入紀錄</td></tr>
+          </tbody>
+        </table>
+      </div>
+      <div id="loginLogStatus" class="status-text"></div>
     </div>
   </div>
 
@@ -453,6 +488,7 @@
     let poScope = "OPEN"; // 'OPEN' 未結 PO / 'ALL' 全部 PO
     let allPoRows = [];
     let selectedPo = null;
+    let allLoginLogs = [];
 
     function showLoginMsg(text, type = "error") {
       const el = document.getElementById("loginMsg");
@@ -481,7 +517,8 @@
         const { data, error } = await sbClient.rpc("cougar_verify_login", {
           p_login_account: account,
           p_password: password,
-          p_expected_role: null
+          p_expected_role: null,
+          p_user_agent: navigator.userAgent
         });
 
         if (error) {
@@ -522,15 +559,18 @@
         `<span class="badge">${roleText}</span>` +
         `<span class="badge">vendor_key / 前兩碼：${user.vendor_key}</span>`;
 
+      // 僅管理員顯示「管理員維護」按鈕與「供應商挑選」下拉選單
       document.getElementById("btnToScreen3").style.display = isAdmin ? "inline-block" : "none";
       document.getElementById("vendorFilter").style.display = isAdmin ? "inline-block" : "none";
 
       if (isAdmin) {
         document.getElementById("screen2Hint").innerHTML =
-          `${welcomeMsg}<br>目前以<strong>管理員</strong>身分操作，可檢視全部 PO 與單據，亦可點擊上方「管理員維護」切換至畫面 3。`;
+          `${welcomeMsg}<br>目前以<strong>管理員</strong>身分操作，可使用供應商挑選篩選全部 PO，亦可點擊上方「管理員維護」切至畫面 3。`;
+        loadVendorFilterFromAccounts();
       } else {
+        document.getElementById("vendorFilter").value = "ALL";
         document.getElementById("screen2Hint").innerHTML =
-          `${welcomeMsg}<br>目前以<strong>廠商</strong>身分操作，PO 查詢與條碼前置 2 碼皆限制為「<strong>${user.vendor_key}</strong>」。`;
+          `${welcomeMsg}<br>目前以<strong>廠商</strong>身分操作，PO 查詢與條碼前置 2 碼皆嚴格限制為「<strong>${user.vendor_key}</strong>」。`;
       }
 
       switchView("screen2");
@@ -549,6 +589,9 @@
       if (isAdmin) {
         document.getElementById("btnToScreen3").style.display = viewId === "screen2" ? "inline-block" : "none";
         document.getElementById("btnToScreen2").style.display = viewId === "screen3" ? "inline-block" : "none";
+        if (viewId === "screen3") {
+          loadLoginLogs();
+        }
       }
     }
 
@@ -556,10 +599,73 @@
       currentSession = null;
       allPoRows = [];
       selectedPo = null;
+      allLoginLogs = [];
       document.getElementById("loginPassword").value = "";
       document.getElementById("loginMsg").className = "msg";
       document.getElementById("appScreen").style.display = "none";
       document.getElementById("loginScreen").style.display = "flex";
+    }
+
+    async function loadVendorFilterFromAccounts() {
+      const selectEl = document.getElementById("vendorFilter");
+      if (!selectEl || !currentSession || currentSession.role_code !== "A") return;
+
+      const prevValue = selectEl.value || "ALL";
+      const keyMap = new Map();
+
+      try {
+        const { data, error } = await sbClient
+          .from("cougar_account_map")
+          .select("vendor_key, vendor_name, role_code, is_active")
+          .eq("role_code", "V")
+          .eq("is_active", "Y")
+          .order("vendor_key", { ascending: true });
+
+        if (!error && Array.isArray(data)) {
+          data.forEach((acc) => {
+            const key = String(acc.vendor_key || "").trim();
+            const name = String(acc.vendor_name || "").trim();
+            if (!key) return;
+            if (!keyMap.has(key)) {
+              keyMap.set(key, new Set());
+            }
+            if (name) {
+              keyMap.get(key).add(name);
+            }
+          });
+        }
+      } catch (_) {
+        // 保留既有資料並繼續由 allPoRows 補充
+      }
+
+      // 同時併入目前已載入 PO 中的 vendor_key 與廠商名稱（涵蓋同代號多廠商情形）
+      allPoRows.forEach((row) => {
+        const key = String(row.vendor_key || "").trim();
+        const name = String(row.vendor_name || "").trim();
+        if (!key) return;
+        if (!keyMap.has(key)) {
+          keyMap.set(key, new Set());
+        }
+        if (name) {
+          keyMap.get(key).add(name);
+        }
+      });
+
+      const options = [`<option value="ALL">全部供應商（vendor_key）</option>`];
+      Array.from(keyMap.keys())
+        .sort()
+        .forEach((key) => {
+          const names = Array.from(keyMap.get(key));
+          const label = names.length > 0 ? `${key} - ${names.join(" / ")}` : key;
+          options.push(`<option value="${key}">${label}</option>`);
+        });
+
+      selectEl.innerHTML = options.join("");
+      if (Array.from(selectEl.options).some((opt) => opt.value === prevValue)) {
+        selectEl.value = prevValue;
+      } else {
+        selectEl.value = "ALL";
+      }
     }
 
     function setPoScope(scope) {
@@ -592,6 +698,9 @@
         }
 
         allPoRows = data || [];
+        if (currentSession.role_code === "A") {
+          loadVendorFilterFromAccounts();
+        }
         renderPoTable();
       } catch (err) {
         statusEl.textContent = `查詢 PO 例外：${err.message}`;
@@ -599,24 +708,32 @@
     }
 
     function renderPoTable() {
+      if (!currentSession) return;
+      const isAdmin = currentSession.role_code === "A";
       const tbody = document.getElementById("poTableBody");
       const statusEl = document.getElementById("poStatus");
       const kw = document.getElementById("poSearchInput").value.trim().toLowerCase();
-      const vendorFilter =
-        currentSession && currentSession.role_code === "A"
-          ? document.getElementById("vendorFilter").value
-          : "ALL";
+      const vendorFilter = isAdmin
+        ? document.getElementById("vendorFilter").value
+        : String(currentSession.vendor_key || "");
 
       const filtered = allPoRows.filter((row) => {
+        const rowVendorKey = String(row.vendor_key || "");
+        // 一般廠商嚴格鎖定自己的 vendor_key
+        if (!isAdmin && rowVendorKey !== vendorFilter) {
+          return false;
+        }
+        // 管理員依挑選的 vendor_key 篩選
+        if (isAdmin && vendorFilter !== "ALL" && rowVendorKey !== vendorFilter) {
+          return false;
+        }
+
         const poQty = Number(row.po_qty || 0);
         const rcvQty = Number(row.rcv_qty || 0);
-
         if (poScope === "OPEN" && rcvQty >= poQty) {
           return false;
         }
-        if (vendorFilter !== "ALL" && String(row.vendor_key) !== vendorFilter) {
-          return false;
-        }
+
         if (kw) {
           const hay = [
             row.vendor_key,
@@ -747,6 +864,91 @@
       } catch (err) {
         tbody.innerHTML = `<tr><td colspan="10">載入取號檢視表例外：${err.message}</td></tr>`;
       }
+    }
+
+    async function loadLoginLogs() {
+      if (!currentSession || currentSession.role_code !== "A") return;
+      const tbody = document.getElementById("loginLogBody");
+      const statusEl = document.getElementById("loginLogStatus");
+      const statusFilter = document.getElementById("logStatusFilter").value;
+
+      tbody.innerHTML = `<tr><td colspan="9">載入登入紀錄中...</td></tr>`;
+      statusEl.textContent = "";
+
+      try {
+        let query = sbClient
+          .from("cougar_login_logs")
+          .select("*")
+          .order("log_id", { ascending: false })
+          .limit(100);
+
+        if (statusFilter !== "ALL") {
+          query = query.eq("login_status", statusFilter);
+        }
+
+        const { data, error } = await query;
+        if (error) {
+          tbody.innerHTML = `<tr><td colspan="9">載入登入紀錄失敗：${error.message}</td></tr>`;
+          return;
+        }
+
+        allLoginLogs = data || [];
+        renderLoginLogs();
+      } catch (err) {
+        tbody.innerHTML = `<tr><td colspan="9">載入登入紀錄例外：${err.message}</td></tr>`;
+      }
+    }
+
+    function renderLoginLogs() {
+      const tbody = document.getElementById("loginLogBody");
+      const statusEl = document.getElementById("loginLogStatus");
+      const kw = document.getElementById("logSearchInput").value.trim().toLowerCase();
+
+      const filtered = allLoginLogs.filter((r) => {
+        if (!kw) return true;
+        const hay = [r.login_account, r.vendor_key, r.vendor_name, r.fail_reason]
+          .filter(Boolean)
+          .join(" ")
+          .toLowerCase();
+        return hay.includes(kw);
+      });
+
+      if (filtered.length === 0) {
+        tbody.innerHTML = `<tr><td colspan="9">查無符合條件的登入紀錄</td></tr>`;
+        statusEl.textContent = "顯示 0 筆登入紀錄";
+        return;
+      }
+
+      tbody.innerHTML = filtered
+        .map((r) => {
+          const timeStr = r.login_at
+            ? new Date(r.login_at).toLocaleString("zh-TW", { hour12: false })
+            : "";
+          const roleText = r.role_code === "A" ? "管理員" : r.role_code === "V" ? "廠商" : "-";
+          const statusStyle =
+            r.login_status === "SUCCESS"
+              ? "color:#065f46;font-weight:700;"
+              : "color:#b91c1c;font-weight:700;";
+          const uaFull = String(r.user_agent || "");
+          const uaShort = uaFull.length > 60 ? uaFull.slice(0, 60) + "..." : uaFull;
+
+          return `
+            <tr>
+              <td>${r.log_id ?? ""}</td>
+              <td>${timeStr}</td>
+              <td><strong>${r.login_account || ""}</strong></td>
+              <td>${r.vendor_key || "-"}</td>
+              <td>${r.vendor_name || "-"}</td>
+              <td>${roleText}</td>
+              <td style="${statusStyle}">${r.login_status || ""}</td>
+              <td>${r.fail_reason || "-"}</td>
+              <td title="${uaFull.replace(/"/g, "&quot;")}">${uaShort}</td>
+            </tr>
+          `;
+        })
+        .join("");
+
+      statusEl.textContent = `顯示 ${filtered.length} 筆登入紀錄（最多載入最新 100 筆）`;
     }
   </script>
 </body>
