@@ -319,6 +319,24 @@
       font-size: 13px;
       color: var(--muted);
     }
+    .print-header {
+      display: none;
+      margin-bottom: 12px;
+      font-size: 14px;
+      font-weight: 700;
+    }
+
+    @media print {
+      body { background: #fff; }
+      #loginScreen, .topbar, #screen2Hint, .po-section, .alloc-box, .no-print, #screen3 {
+        display: none !important;
+      }
+      .app-wrap { display: block !important; padding: 0; max-width: 100%; }
+      .panel { border: none; padding: 0; margin: 0; }
+      .print-header { display: block; }
+      .table-wrap { border: 1px solid #999; overflow: visible; }
+      th, td { white-space: normal; font-size: 12px; padding: 6px 8px; }
+    }
   </style>
 </head>
 <body>
@@ -367,55 +385,57 @@
       <h2 class="panel-title">畫面 2：PO 查詢與條碼取號</h2>
       <p class="hint" id="screen2Hint"></p>
 
-      <div class="filter-bar">
-        <div class="tab-group">
-          <button id="tabOpenPo" class="tab-btn active" type="button" onclick="setPoScope('OPEN')">
-            未結 PO
-          </button>
-          <button id="tabAllPo" class="tab-btn" type="button" onclick="setPoScope('ALL')">
-            全部 PO
-          </button>
+      <div class="po-section">
+        <div class="filter-bar">
+          <div class="tab-group">
+            <button id="tabOpenPo" class="tab-btn active" type="button" onclick="setPoScope('OPEN')">
+              未結 PO
+            </button>
+            <button id="tabAllPo" class="tab-btn" type="button" onclick="setPoScope('ALL')">
+              全部 PO
+            </button>
+          </div>
+
+          <!-- 僅管理員顯示供應商挑選下拉選單 -->
+          <select id="vendorFilter" style="display:none; width:260px;" onchange="renderPoTable()">
+            <option value="ALL">全部供應商（vendor_key）</option>
+          </select>
+
+          <input
+            id="poSearchInput"
+            class="search-input"
+            type="text"
+            placeholder="模糊搜尋：廠商名稱、PO 單號、料號、機種／分類..."
+            oninput="renderPoTable()"
+          />
+
+          <button class="btn-secondary btn-small" type="button" onclick="loadPoList()">重新查詢</button>
         </div>
 
-        <!-- 僅管理員顯示供應商挑選下拉選單 -->
-        <select id="vendorFilter" style="display:none; width:260px;" onchange="renderPoTable()">
-          <option value="ALL">全部供應商（vendor_key）</option>
-        </select>
-
-        <input
-          id="poSearchInput"
-          class="search-input"
-          type="text"
-          placeholder="模糊搜尋：廠商名稱、PO 單號、料號、機種／分類..."
-          oninput="renderPoTable()"
-        />
-
-        <button class="btn-secondary btn-small" type="button" onclick="loadPoList()">重新查詢</button>
+        <div class="table-wrap">
+          <table>
+            <thead>
+              <tr>
+                <th>選取</th>
+                <th>vendor_key</th>
+                <th>廠商名稱</th>
+                <th>PO 單號</th>
+                <th>行號</th>
+                <th>料號</th>
+                <th>分類／機種</th>
+                <th>model_key</th>
+                <th>PO 數量</th>
+                <th>已收數量</th>
+                <th>剩餘可收</th>
+              </tr>
+            </thead>
+            <tbody id="poTableBody">
+              <tr><td colspan="11">尚未載入 PO 資料</td></tr>
+            </tbody>
+          </table>
+        </div>
+        <div id="poStatus" class="status-text"></div>
       </div>
-
-      <div class="table-wrap">
-        <table>
-          <thead>
-            <tr>
-              <th>選取</th>
-              <th>vendor_key</th>
-              <th>廠商名稱</th>
-              <th>PO 單號</th>
-              <th>行號</th>
-              <th>料號</th>
-              <th>分類／機種</th>
-              <th>model_key</th>
-              <th>PO 數量</th>
-              <th>已收數量</th>
-              <th>剩餘可收</th>
-            </tr>
-          </thead>
-          <tbody id="poTableBody">
-            <tr><td colspan="11">尚未載入 PO 資料</td></tr>
-          </tbody>
-        </table>
-      </div>
-      <div id="poStatus" class="status-text"></div>
 
       <!-- 下半部取號區：生產年月（YYYY-MM）、可領用數防呆與取號 -->
       <div class="alloc-box">
@@ -451,10 +471,21 @@
         </div>
       </div>
 
-      <div style="display:flex; align-items:center; justify-content:space-between; margin:22px 0 10px;">
+      <div class="filter-bar no-print" style="justify-content:space-between; margin:22px 0 10px;">
         <h3 style="margin:0; font-size:16px; color:#334155;">取號紀錄檢視（cougar_serial_allocations_v）</h3>
-        <button class="btn-secondary btn-small" type="button" onclick="loadAllocView()">重新查詢紀錄</button>
+        <div class="filter-bar" style="margin:0; gap:8px;">
+          <label for="allocYmFilter" style="margin:0; font-size:13px;">指定年月：</label>
+          <select id="allocYmFilter" style="width:140px;" onchange="loadAllocView()">
+            <option value="ALL">全部年月</option>
+          </select>
+          <button class="btn-secondary btn-small" type="button" onclick="loadAllocView()">重新查詢紀錄</button>
+          <button class="btn-vendor btn-small" type="button" onclick="exportAllocCsv()">匯出 CSV</button>
+          <button class="btn-admin btn-small" type="button" onclick="printAllocTable()">列印紀錄</button>
+        </div>
       </div>
+
+      <div id="printHeader" class="print-header"></div>
+
       <div class="table-wrap">
         <table>
           <thead>
@@ -477,6 +508,7 @@
           </tbody>
         </table>
       </div>
+      <div id="allocStatus" class="status-text no-print"></div>
     </div>
 
     <!-- 畫面 3：管理員維護與登入紀錄畫面 -->
@@ -537,6 +569,7 @@
     let allPoRows = [];
     let selectedPo = null;
     let allLoginLogs = [];
+    let allAllocRows = [];
     let allocatedQtyBySyncId = {};
 
     function getCurrentYearMonth() {
@@ -696,6 +729,10 @@
       if (ymEl) {
         ymEl.value = getCurrentYearMonth();
       }
+      const ymFilterEl = document.getElementById("allocYmFilter");
+      if (ymFilterEl) {
+        ymFilterEl.value = "ALL";
+      }
       refreshAvailableQtyDisplay();
 
       switchView("screen2");
@@ -726,6 +763,7 @@
       allPoRows = [];
       selectedPo = null;
       allLoginLogs = [];
+      allAllocRows = [];
       allocatedQtyBySyncId = {};
       document.getElementById("loginPassword").value = "";
       document.getElementById("loginMsg").className = "msg";
@@ -1005,9 +1043,39 @@
       }
     }
 
+    function syncAllocYmOptions(rows) {
+      const sel = document.getElementById("allocYmFilter");
+      if (!sel) return;
+      const prevVal = sel.value || "ALL";
+      const ymSet = new Set();
+
+      (rows || []).forEach((r) => {
+        if (r.prod_year_month) {
+          ymSet.add(String(r.prod_year_month).trim());
+        }
+      });
+
+      const currentYm = getCurrentYearMonth();
+      if (currentYm) ymSet.add(currentYm);
+
+      const sortedYms = Array.from(ymSet).sort().reverse();
+      sel.innerHTML =
+        `<option value="ALL">全部年月</option>` +
+        sortedYms.map((ym) => `<option value="${ym}">${ym}</option>`).join("");
+
+      if (Array.from(sel.options).some((opt) => opt.value === prevVal)) {
+        sel.value = prevVal;
+      } else {
+        sel.value = "ALL";
+      }
+    }
+
     async function loadAllocView() {
       if (!currentSession) return;
       const tbody = document.getElementById("allocViewBody");
+      const statusEl = document.getElementById("allocStatus");
+      const ymSelect = document.getElementById("allocYmFilter");
+      const selectedYm = ymSelect ? ymSelect.value : "ALL";
 
       try {
         let sumQuery = sbClient
@@ -1029,28 +1097,52 @@
           refreshAvailableQtyDisplay();
         }
 
-        let query = sbClient
+        // 先抓該權限下最新紀錄以確保下拉選單包含各生產年月
+        let optQuery = sbClient
+          .from("cougar_serial_allocations_v")
+          .select("prod_year_month")
+          .order("alloc_id", { ascending: false })
+          .limit(200);
+
+        if (currentSession.role_code !== "A") {
+          optQuery = optQuery.eq("vendor_key", currentSession.vendor_key);
+        }
+
+        const { data: ymRows } = await optQuery;
+        syncAllocYmOptions(ymRows || []);
+
+        let listQuery = sbClient
           .from("cougar_serial_allocations_v")
           .select("*")
           .order("alloc_id", { ascending: false })
-          .limit(50);
+          .limit(200);
 
         if (currentSession.role_code !== "A") {
-          query = query.eq("vendor_key", currentSession.vendor_key);
+          listQuery = listQuery.eq("vendor_key", currentSession.vendor_key);
         }
 
-        const { data, error } = await query;
+        if (selectedYm && selectedYm !== "ALL") {
+          listQuery = listQuery.eq("prod_year_month", selectedYm);
+        }
+
+        const { data, error } = await listQuery;
         if (error) {
           tbody.innerHTML = `<tr><td colspan="11">載入取號檢視表失敗：${error.message}</td></tr>`;
+          if (statusEl) statusEl.textContent = "";
           return;
         }
 
-        if (!data || data.length === 0) {
-          tbody.innerHTML = `<tr><td colspan="11">目前尚無取號紀錄</td></tr>`;
+        allAllocRows = data || [];
+
+        if (allAllocRows.length === 0) {
+          tbody.innerHTML = `<tr><td colspan="11">查無符合條件的取號紀錄</td></tr>`;
+          if (statusEl) {
+            statusEl.textContent = `顯示 0 筆取號紀錄（年月：${selectedYm === "ALL" ? "全部年月" : selectedYm}）`;
+          }
           return;
         }
 
-        tbody.innerHTML = data
+        tbody.innerHTML = allAllocRows
           .map((r) => {
             const createdStr = r.creation_date
               ? new Date(r.creation_date).toLocaleString("zh-TW", { hour12: false })
@@ -1072,9 +1164,70 @@
             `;
           })
           .join("");
+
+        const totalQty = allAllocRows.reduce((acc, r) => acc + Number(r.prod_qty || 0), 0);
+        if (statusEl) {
+          statusEl.textContent =
+            `顯示 ${allAllocRows.length} 筆取號紀錄，合計取號數量 ${totalQty} 筆` +
+            `（年月：${selectedYm === "ALL" ? "全部年月" : selectedYm}）`;
+        }
       } catch (err) {
         tbody.innerHTML = `<tr><td colspan="11">載入取號檢視表例外：${err.message}</td></tr>`;
       }
+    }
+
+    function exportAllocCsv() {
+      if (!allAllocRows || allAllocRows.length === 0) {
+        alert("目前沒有可匯出的取號紀錄。");
+        return;
+      }
+
+      const headers = [
+        "alloc_id", "vendor_key", "po_no", "item_no", "prod_year_month",
+        "serial_no", "used_code", "date_code", "model_code", "prod_qty", "creation_date"
+      ];
+
+      const escapeCsv = (val) => {
+        const s = String(val ?? "").replace(/"/g, '""');
+        return `"${s}"`;
+      };
+
+      const lines = [
+        headers.join(","),
+        ...allAllocRows.map((r) =>
+          headers.map((h) => escapeCsv(r[h])).join(",")
+        )
+      ];
+
+      const ymTag = document.getElementById("allocYmFilter")?.value || "ALL";
+      const vTag = currentSession?.vendor_key || "ALL";
+      const blob = new Blob(["\uFEFF" + lines.join("\r\n")], {
+        type: "text/csv;charset=utf-8;"
+      });
+      const url = URL.createObjectURL(blob);
+      const a = document.createElement("a");
+      a.href = url;
+      a.download = `cougar_serial_alloc_${vTag}_${ymTag}.csv`;
+      a.click();
+      URL.revokeObjectURL(url);
+    }
+
+    function printAllocTable() {
+      if (!allAllocRows || allAllocRows.length === 0) {
+        alert("目前沒有可列印的取號紀錄。");
+        return;
+      }
+      const ymTag = document.getElementById("allocYmFilter")?.value || "ALL";
+      const vendorLabel = currentSession
+        ? `${currentSession.login_account}（${currentSession.vendor_name || currentSession.vendor_key}）`
+        : "";
+      const totalQty = allAllocRows.reduce((acc, r) => acc + Number(r.prod_qty || 0), 0);
+      const headerEl = document.getElementById("printHeader");
+      if (headerEl) {
+        headerEl.textContent =
+          `Cougar 條碼取號紀錄｜帳號：${vendorLabel}｜指定年月：${ymTag === "ALL" ? "全部年月" : ymTag}｜筆數：${allAllocRows.length}｜總數量：${totalQty}`;
+      }
+      window.print();
     }
 
     async function loadLoginLogs() {
