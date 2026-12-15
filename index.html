@@ -256,6 +256,17 @@
       border: 1px solid var(--border);
       border-radius: 8px;
     }
+    /* PO 表格固定顯示約 7 筆高度並啟用垂直捲軸 */
+    .table-wrap-7rows {
+      max-height: 305px;
+      overflow-y: auto;
+    }
+    .table-wrap-7rows thead th {
+      position: sticky;
+      top: 0;
+      z-index: 2;
+      box-shadow: 0 1px 0 #d1d5db;
+    }
     table {
       width: 100%;
       border-collapse: collapse;
@@ -367,7 +378,8 @@
       .app-wrap { display: block !important; padding: 0; max-width: 100%; }
       .panel { border: none; padding: 0; margin: 0; }
       .print-header { display: block; }
-      .table-wrap { border: 1px solid #999; overflow: visible; }
+      .table-wrap, .table-wrap-7rows { border: 1px solid #999; max-height: none; overflow: visible; }
+      .table-wrap-7rows thead th { position: static; box-shadow: none; }
       th, td { white-space: normal; font-size: 12px; padding: 6px 8px; }
     }
   </style>
@@ -445,7 +457,7 @@
           <button class="btn-secondary btn-small" type="button" onclick="refreshAllPoAndAlloc()">重新查詢</button>
         </div>
 
-        <div class="table-wrap">
+        <div class="table-wrap table-wrap-7rows">
           <table>
             <thead>
               <tr>
