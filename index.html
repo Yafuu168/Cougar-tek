@@ -125,6 +125,13 @@
     .btn-admin:hover:not(:disabled) {
       background: var(--primary-hover);
     }
+    .btn-danger {
+      background: #dc2626;
+      color: #fff;
+    }
+    .btn-danger:hover:not(:disabled) {
+      background: #b91c1c;
+    }
     .btn-secondary {
       background: #e5e7eb;
       color: #111827;
@@ -537,13 +544,54 @@
       <div id="allocStatus" class="status-text no-print"></div>
     </div>
 
-    <!-- 畫面 3：管理員維護與廠商登入紀錄畫面 -->
+    <!-- 畫面 3：管理員維護與登入紀錄畫面 -->
     <div id="screen3" class="panel" style="display:none;">
       <h2 class="panel-title">畫面 3：管理員維護與廠商登入紀錄</h2>
       <p class="hint">
-        僅限管理員（<code>role_code = 'A'</code>）操作與檢視。可於此維護廠商／管理員帳號密碼，並檢視由資料庫 RPC 自動寫入的 <code>cougar_login_logs</code>。
+        僅限管理員（<code>role_code = 'A'</code>）操作與檢視。可於此維護取號紀錄（僅支援逆序取消還原，或調小最新一筆數量；若需改大請先取消再重新取號）、維護帳號密碼，並檢視登入紀錄。
       </p>
 
+      <!-- 取號紀錄維護（取消還原 / 調小數量） -->
+      <div class="filter-bar" style="justify-content:space-between; margin:16px 0 10px;">
+        <h3 style="margin:0; font-size:16px; color:#334155;">取號紀錄維護（取消還原／調小數量）</h3>
+        <div class="filter-bar" style="margin:0; gap:8px;">
+          <input
+            id="adminAllocSearch"
+            class="search-input"
+            style="min-width:220px; max-width:300px;"
+            type="text"
+            placeholder="篩選 vendor_key、PO 單號、料號、序號..."
+            oninput="renderAdminAllocations()"
+          />
+          <button class="btn-secondary btn-small" type="button" onclick="loadAdminAllocations()">重新整理取號</button>
+        </div>
+      </div>
+
+      <div class="table-wrap">
+        <table>
+          <thead>
+            <tr>
+              <th>alloc_id</th>
+              <th>vendor_key</th>
+              <th>PO 單號</th>
+              <th>料號</th>
+              <th>批號／前綴</th>
+              <th>序號區間</th>
+              <th>取號數量</th>
+              <th>建立時間</th>
+              <th>管理操作</th>
+            </tr>
+          </thead>
+          <tbody id="adminAllocBody">
+            <tr><td colspan="9">尚未載入取號紀錄</td></tr>
+          </tbody>
+        </table>
+      </div>
+      <div id="adminAllocStatus" class="status-text"></div>
+
+      <hr style="border:none; border-top:1px solid #e5e7eb; margin:24px 0;" />
+
+      <!-- 廠商 / 管理員帳號維護 -->
       <div class="filter-bar" style="justify-content:space-between; margin:16px 0 10px;">
         <h3 style="margin:0; font-size:16px; color:#334155;">廠商／管理員帳號維護（cougar_account_map）</h3>
         <button class="btn-secondary btn-small" type="button" onclick="loadAccountList()">重新整理帳號</button>
@@ -601,6 +649,7 @@
 
       <hr style="border:none; border-top:1px solid #e5e7eb; margin:24px 0;" />
 
+      <!-- 登入紀錄 -->
       <h3 style="margin:0 0 10px; font-size:16px; color:#334155;">廠商／管理員登入紀錄（cougar_login_logs）</h3>
       <div class="filter-bar">
         <select id="logStatusFilter" style="width:170px;" onchange="loadLoginLogs()">
@@ -653,6 +702,7 @@
     let selectedPo = null;
     let allLoginLogs = [];
     let allAllocRows = [];
+    let adminAllocRows = [];
     let allocatedQtyBySyncId = {};
 
     function getCurrentYearMonth() {
@@ -693,7 +743,6 @@
       }
     }
 
-    // 直接呼叫 Supabase DB Function cougar_encode_ym 取得年月碼
     async function fetchEncodedYmFromDb(ymVal) {
       const { data, error } = await sbClient.rpc("cougar_encode_ym", {
         p_ym: ymVal
@@ -871,6 +920,7 @@
         document.getElementById("btnToScreen3").style.display = viewId === "screen2" ? "inline-block" : "none";
         document.getElementById("btnToScreen2").style.display = viewId === "screen3" ? "inline-block" : "none";
         if (viewId === "screen3") {
+          loadAdminAllocations();
           loadAccountList();
           loadLoginLogs();
         }
@@ -883,6 +933,7 @@
       selectedPo = null;
       allLoginLogs = [];
       allAllocRows = [];
+      adminAllocRows = [];
       allocatedQtyBySyncId = {};
       document.getElementById("loginPassword").value = "";
       document.getElementById("loginMsg").className = "msg";
@@ -921,9 +972,7 @@
             }
           });
         }
-      } catch (_) {
-        // 保留既有資料並繼續由 allPoRows 補充
-      }
+      } catch (_) {}
 
       allPoRows.forEach((row) => {
         const key = String(row.vendor_key || "").trim();
@@ -1128,7 +1177,6 @@
       const { poQty, usedAlloc, max5Pct } = getPoQuotaStats(selectedPo);
       const projected = usedAlloc + qty;
 
-      // 超過 5% 上限：一般廠商阻擋，管理員跳確認視窗可代取號
       if (projected > max5Pct) {
         if (!isAdmin) {
           resultEl.style.color = "#b91c1c";
@@ -1145,7 +1193,6 @@
         );
         if (!okAdmin) return;
       } else if (projected > poQty) {
-        // 超過原始 PO 數，但在 5% 容差內：警告提醒廠商
         const okWarn = confirm(
           `⚠️ 警告提醒：\n` +
           `PO 單號：${selectedPo.po_no}（原始 PO 數量：${poQty}）\n` +
@@ -1381,6 +1428,152 @@
           `Cougar 條碼取號紀錄｜帳號：${vendorLabel}｜指定年月：${ymTag === "ALL" ? "全部年月" : ymTag}｜筆數：${allAllocRows.length}｜總數量：${totalQty}`;
       }
       window.print();
+    }
+
+    // ===== 畫面 3：取號紀錄維護（取消還原 / 調小數量） =====
+    async function loadAdminAllocations() {
+      if (!currentSession || currentSession.role_code !== "A") return;
+      const tbody = document.getElementById("adminAllocBody");
+      const statusEl = document.getElementById("adminAllocStatus");
+      tbody.innerHTML = `<tr><td colspan="9">載入取號紀錄中...</td></tr>`;
+      statusEl.textContent = "";
+
+      try {
+        const { data, error } = await sbClient
+          .from("cougar_serial_allocations")
+          .select("alloc_id, vendor_key, po_no, item_no, lot_no, serial_no, prod_qty, creation_date")
+          .order("alloc_id", { ascending: false })
+          .limit(100);
+
+        if (error) {
+          tbody.innerHTML = `<tr><td colspan="9" style="color:#b91c1c;">載入取號紀錄失敗：${error.message}</td></tr>`;
+          return;
+        }
+
+        adminAllocRows = data || [];
+        renderAdminAllocations();
+      } catch (err) {
+        tbody.innerHTML = `<tr><td colspan="9" style="color:#b91c1c;">載入取號紀錄例外：${err.message}</td></tr>`;
+      }
+    }
+
+    function renderAdminAllocations() {
+      const tbody = document.getElementById("adminAllocBody");
+      const statusEl = document.getElementById("adminAllocStatus");
+      const kw = (document.getElementById("adminAllocSearch")?.value || "").trim().toLowerCase();
+
+      const filtered = adminAllocRows.filter((r) => {
+        if (!kw) return true;
+        const hay = [r.alloc_id, r.vendor_key, r.po_no, r.item_no, r.lot_no, r.serial_no]
+          .filter(Boolean)
+          .join(" ")
+          .toLowerCase();
+        return hay.includes(kw);
+      });
+
+      if (filtered.length === 0) {
+        tbody.innerHTML = `<tr><td colspan="9">查無符合條件的取號紀錄</td></tr>`;
+        statusEl.textContent = "顯示 0 筆取號紀錄";
+        return;
+      }
+
+      tbody.innerHTML = filtered
+        .map((r) => {
+          const createdStr = r.creation_date
+            ? new Date(r.creation_date).toLocaleString("zh-TW", { hour12: false })
+            : "";
+          return `
+            <tr>
+              <td>${r.alloc_id ?? ""}</td>
+              <td>${r.vendor_key ?? ""}</td>
+              <td><strong>${r.po_no ?? ""}</strong></td>
+              <td>${r.item_no ?? ""}</td>
+              <td>${r.lot_no ?? ""}</td>
+              <td><strong>${r.serial_no ?? ""}</strong></td>
+              <td>${r.prod_qty ?? ""}</td>
+              <td>${createdStr}</td>
+              <td style="display:flex; gap:6px;">
+                <button class="btn-admin btn-small" type="button" onclick="handleShrinkAllocationQty(${r.alloc_id}, ${Number(r.prod_qty || 0)}, '${r.serial_no || ""}')">
+                  調小數量
+                </button>
+                <button class="btn-danger btn-small" type="button" onclick="handleCancelAllocation(${r.alloc_id}, '${r.serial_no || ""}')">
+                  取消還原
+                </button>
+              </td>
+            </tr>
+          `;
+        })
+        .join("");
+
+      statusEl.textContent = `顯示 ${filtered.length} 筆取號紀錄（最新 100 筆；僅支援逆序取消與調小數量）`;
+    }
+
+    async function handleShrinkAllocationQty(allocId, currentQty, serialNo) {
+      if (!currentSession || currentSession.role_code !== "A") return;
+      const inputVal = prompt(
+        `【調小取號數量】\n` +
+        `紀錄 ID：${allocId}（區間：${serialNo}）\n` +
+        `目前數量：${currentQty}\n` +
+        `請輸入小於 ${currentQty} 的新整數數量（若需改大，請先取消此筆再重新取號）：`
+      );
+      if (inputVal === null) return;
+
+      const newQty = Number(inputVal.trim());
+      if (!Number.isInteger(newQty) || newQty <= 0 || newQty >= currentQty) {
+        alert(`只能輸入 1 到 ${currentQty - 1} 之間的整數（僅支援調小；若要改大請先取消再重新取號）。`);
+        return;
+      }
+
+      try {
+        const { data, error } = await sbClient.rpc("admin_update_allocation_qty", {
+          p_admin_account: currentSession.login_account,
+          p_alloc_id: allocId,
+          p_new_qty: newQty
+        });
+
+        if (error) {
+          alert(`調小數量失敗：${error.message}`);
+          return;
+        }
+
+        const msg = data && data[0]?.message ? data[0].message : `已將 alloc_id=${allocId} 數量調小為 ${newQty}。`;
+        alert(msg);
+        await loadAdminAllocations();
+        await loadAllocView();
+        await loadPoList();
+      } catch (err) {
+        alert(`調小數量例外：${err.message}`);
+      }
+    }
+
+    async function handleCancelAllocation(allocId, serialNo) {
+      if (!currentSession || currentSession.role_code !== "A") return;
+      const ok = confirm(
+        `【取消取號還原】\n` +
+        `確定要取消取號紀錄 ID：${allocId}（序號區間：${serialNo}）嗎？\n` +
+        `註：若該批序號後方已有更新的取號紀錄，系統將依逆序防呆阻擋，需先由最新一筆往前取消。`
+      );
+      if (!ok) return;
+
+      try {
+        const { data, error } = await sbClient.rpc("admin_cancel_allocation", {
+          p_admin_account: currentSession.login_account,
+          p_alloc_id: allocId
+        });
+
+        if (error) {
+          alert(`取消取號失敗：${error.message}`);
+          return;
+        }
+
+        const msg = data && data[0]?.message ? data[0].message : `已取消取號紀錄 ${allocId}。`;
+        alert(msg);
+        await loadAdminAllocations();
+        await loadAllocView();
+        await loadPoList();
+      } catch (err) {
+        alert(`取消取號例外：${err.message}`);
+      }
     }
 
     // ===== 畫面 3：帳號維護 =====
