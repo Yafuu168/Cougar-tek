@@ -658,6 +658,20 @@
         .replace(/'/g, "&#39;");
     }
 
+    // 自動將 ISO 時間（UTC）轉換為本地（台灣 UTC+8）時間字串 YYYY-MM-DD HH:mm:ss
+    function formatLocalDateTime(isoStr) {
+      if (!isoStr) return "-";
+      const d = new Date(isoStr);
+      if (Number.isNaN(d.getTime())) {
+        return String(isoStr).replace("T", " ").slice(0, 19);
+      }
+      const pad = (n) => String(n).padStart(2, "0");
+      return (
+        `${d.getFullYear()}-${pad(d.getMonth() + 1)}-${pad(d.getDate())} ` +
+        `${pad(d.getHours())}:${pad(d.getMinutes())}:${pad(d.getSeconds())}`
+      );
+    }
+
     function getAllowedYearMonths() {
       const now = new Date();
       const curY = now.getFullYear();
@@ -1124,7 +1138,7 @@
 
     // ==================== 取號紀錄檢視、匯出與管理員維護 ====================
     function parseAllocRowFields(r) {
-      const dt = r.creation_date ? String(r.creation_date).replace("T", " ").slice(0, 19) : "-";
+      const dt = formatLocalDateTime(r.creation_date);
       const modelVal = r.model_key || r.model_code || "-";
       const actorVal = r.actor_account || r.created_by_acct || "-";
       const ymCodeVal = r.ym_code || r.date_code || "-";
@@ -1558,7 +1572,7 @@
       }
 
       tbody.innerHTML = filtered.slice(0, 200).map((log) => {
-        const dt = log.login_time ? String(log.login_time).replace("T", " ").slice(0, 19) : "-";
+        const dt = formatLocalDateTime(log.login_time);
         const isOk = log.login_status === "SUCCESS";
         return `
           <tr>
