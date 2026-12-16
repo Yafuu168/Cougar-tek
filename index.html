@@ -1145,3 +1145,384 @@
 
     function getFilteredAllocRows() {
       const ymFilter = document.getElementById("historyYmFilter").value;
+      const isAdmin = currentSession && currentSession.role_code === "A";
+      const vendorFilter = isAdmin
+        ? document.getElementById("vendorFilter").value
+        : String(currentSession.vendor_key || "");
+
+      return allAllocRows.filter((r) => {
+        if (!isAdmin && String(r.vendor_key || "") !== vendorFilter) return false;
+        if (isAdmin && vendorFilter !== "ALL" && String(r.vendor_key || "") !== vendorFilter) return false;
+        if (ymFilter !== "ALL" && String(r.prod_year_month || "") !== ymFilter) return false;
+        return true;
+      });
+    }
+
+    function renderAllocHistoryTable() {
+      const tbody = document.getElementById("allocHistoryBody");
+      const statusEl = document.getElementById("historyStatus");
+      const rows = getFilteredAllocRows();
+
+      if (rows.length === 0) {
+        tbody.innerHTML = `<tr><td colspan="13">尚無取號紀錄</td></tr>`;
+        statusEl.textContent = "共 0 筆取號紀錄";
+        return;
+      }
+
+      tbody.innerHTML = rows
+        .map((r) => {
+          const dt = r.creation_date ? String(r.creation_date).replace("T", " ").slice(0, 19) : "-";
+          return `
+            <tr>
+              <td>${escapeHtml(dt)}</td>
+              <td>${escapeHtml(r.vendor_key)}</td>
+              <td>${escapeHtml(r.vendor_name || "-")}</td>
+              <td>${escapeHtml(r.po_no || "-")}</td>
+              <td>${escapeHtml(r.line_no ?? "-")}</td>
+              <td>${escapeHtml(r.item_no || "-")}</td>
+              <td>${escapeHtml(r.prod_year_month || "-")}</td>
+              <td>${escapeHtml(r.ym_code || r.date_code || "-")}</td>
+              <td>${escapeHtml(r.model_key || "-")}</td>
+              <td class="num"><strong>${Number(r.prod_qty || 0)}</strong></td>
+              <td><strong>${escapeHtml(r.start_serial || r.serial_no || "-")}</strong></td>
+              <td><strong>${escapeHtml(r.end_serial || "-")}</strong></td>
+              <td>${escapeHtml(r.actor_account || "-")}</td>
+            </tr>
+          `;
+        })
+        .join("");
+
+      const sumQty = rows.reduce((acc, r) => acc + Number(r.prod_qty || 0), 0);
+      statusEl.textContent = `顯示 ${rows.length} 筆取號紀錄，合計數量：${sumQty}`;
+    }
+
+    function exportAllocCsv() {
+      const rows = getFilteredAllocRows();
+      if (rows.length === 0) {
+        alert("目前沒有可匯出的取號紀錄。");
+        return;
+      }
+
+      const headers = [
+        "建立時間", "vendor_key", "廠商名稱", "PO單號", "行號", "料號",
+        "生產年月", "年月碼", "機種碼", "取號數量", "起始序號", "結束序號", "操作帳號"
+      ];
+      const csvLines = [
+        headers.join(","),
+        ...rows.map((r) => {
+          const vals = [
+            r.creation_date ? String(r.creation_date).replace("T", " ").slice(0, 19) : "",
+            r.vendor_key || "",
+            r.vendor_name || "",
+            r.po_no || "",
+            r.line_no ?? "",
+            r.item_no || "",
+            r.prod_year_month || "",
+            r.ym_code || r.date_code || "",
+            r.model_key || "",
+            r.prod_qty ?? 0,
+            r.start_serial || r.serial_no || "",
+            r.end_serial || "",
+            r.actor_account || ""
+          ];
+          return vals.map((v) => `"${String(v).replace(/"/g, '""')}"`).join(",");
+        })
+      ];
+
+      const blob = new Blob(["\uFEFF" + csvLines.join("\r\n")], { type: "text/csv;charset=utf-8;" });
+      const url = URL.createObjectURL(blob);
+      const a = document.createElement("a");
+      a.href = url;
+      a.download = `cougar_serial_records_${new Date().toISOString().slice(0, 10)}.csv`;
+      a.click();
+      URL.revokeObjectURL(url);
+    }
+
+    // ==================== 畫面 3：管理員維護功能 ====================
+    async function loadAccountList() {
+      if (!currentSession || currentSession.role_code !== "A") return;
+      const tbody = document.getElementById("accountTableBody");
+      const { data, error } = await sbClient.rpc("admin_get_accounts", {
+        p_admin_account: currentSession.login_account
+      });
+
+      if (error) {
+        tbody.innerHTML = `<tr><td colspan="6" style="color:var(--danger);">載入帳號失敗：${escapeHtml(error.message)}</td></tr>`;
+        return;
+      }
+
+      const rows = Array.isArray(data) ? data : [];
+      if (rows.length === 0) {
+        tbody.innerHTML = `<tr><td colspan="6">無帳號資料</td></tr>`;
+        return;
+      }
+
+      tbody.innerHTML = rows
+        .map((acc) => {
+          const active = acc.is_active === "Y";
+          return `
+            <tr>
+              <td><strong>${escapeHtml(acc.login_account)}</strong></td>
+              <td>${acc.role_code === "A" ? "A（管理員）" : "V（廠商）"}</td>
+              <td>${escapeHtml(acc.vendor_key)}</td>
+              <td>${escapeHtml(acc.vendor_name || "-")}</td>
+              <td style="color:${active ? "var(--ok)" : "var(--danger)"}; font-weight:700;">
+                ${active ? "Y（啟用中）" : "N（已停用）"}
+              </td>
+              <td>
+                <button class="btn btn-sm" type="button" onclick="handleResetPassword('${escapeHtml(acc.login_account)}')">重設密碼</button>
+                <button class="btn btn-sm ${active ? "btn-warn" : "btn-accent"}" type="button"
+                  onclick="handleToggleAccountStatus('${escapeHtml(acc.login_account)}', '${active ? "N" : "Y"}')">
+                  ${active ? "停用" : "啟用"}
+                </button>
+              </td>
+            </tr>
+          `;
+        })
+        .join("");
+    }
+
+    async function handleCreateAccount() {
+      const msgEl = document.getElementById("accountMsg");
+      const loginAccount = document.getElementById("newAccLogin").value.trim();
+      const roleCode = document.getElementById("newAccRole").value;
+      const vendorKey = document.getElementById("newAccVendorKey").value.trim();
+      const vendorName = document.getElementById("newAccVendorName").value.trim();
+      const password = document.getElementById("newAccPassword").value;
+
+      if (!loginAccount || !vendorKey || !vendorName || !password) {
+        msgEl.className = "msg err";
+        msgEl.textContent = "請完整填寫登入帳號、vendor_key、廠商名稱與初始密碼。";
+        return;
+      }
+
+      const { error } = await sbClient.rpc("admin_create_account", {
+        p_admin_account: currentSession.login_account,
+        p_login_account: loginAccount,
+        p_password: password,
+        p_vendor_key: vendorKey,
+        p_vendor_name: vendorName,
+        p_role_code: roleCode
+      });
+
+      if (error) {
+        msgEl.className = "msg err";
+        msgEl.textContent = `新增帳號失敗：${error.message}`;
+        return;
+      }
+
+      msgEl.className = "msg ok";
+      msgEl.textContent = `已建立帳號 ${loginAccount}。`;
+      document.getElementById("newAccLogin").value = "";
+      document.getElementById("newAccVendorKey").value = "";
+      document.getElementById("newAccVendorName").value = "";
+      document.getElementById("newAccPassword").value = "";
+      loadAccountList();
+      loadVendorFilterFromAccounts();
+    }
+
+    async function handleResetPassword(targetAccount) {
+      const newPwd = window.prompt(`請輸入帳號「${targetAccount}」的新密碼：`);
+      if (!newPwd) return;
+
+      const msgEl = document.getElementById("accountMsg");
+      const { error } = await sbClient.rpc("admin_reset_password", {
+        p_admin_account: currentSession.login_account,
+        p_target_account: targetAccount,
+        p_new_password: newPwd
+      });
+
+      if (error) {
+        msgEl.className = "msg err";
+        msgEl.textContent = `重設密碼失敗：${error.message}`;
+        return;
+      }
+      msgEl.className = "msg ok";
+      msgEl.textContent = `已重設帳號 ${targetAccount} 的密碼。`;
+    }
+
+    async function handleToggleAccountStatus(targetAccount, nextStatus) {
+      const actionText = nextStatus === "Y" ? "啟用" : "停用";
+      if (!window.confirm(`確定要${actionText}帳號「${targetAccount}」嗎？`)) return;
+
+      const msgEl = document.getElementById("accountMsg");
+      const { error } = await sbClient.rpc("admin_toggle_account_status", {
+        p_admin_account: currentSession.login_account,
+        p_target_account: targetAccount,
+        p_is_active: nextStatus
+      });
+
+      if (error) {
+        msgEl.className = "msg err";
+        msgEl.textContent = `${actionText}失敗：${error.message}`;
+        return;
+      }
+      msgEl.className = "msg ok";
+      msgEl.textContent = `已${actionText}帳號 ${targetAccount}。`;
+      loadAccountList();
+      loadVendorFilterFromAccounts();
+    }
+
+    function renderAdminAllocTable() {
+      const tbody = document.getElementById("adminAllocBody");
+      if (!tbody) return;
+
+      if (allAllocRows.length === 0) {
+        tbody.innerHTML = `<tr><td colspan="10">尚無取號紀錄</td></tr>`;
+        return;
+      }
+
+      // 找出每個 lot_no（或前綴）最新一筆 alloc_id
+      const latestByLot = new Map();
+      allAllocRows.forEach((r) => {
+        const lotKey = r.lot_no || `${r.vendor_key}_${r.ym_code || r.date_code}_${r.model_key}`;
+        const prevMax = latestByLot.get(lotKey) || 0;
+        if (Number(r.alloc_id) > prevMax) {
+          latestByLot.set(lotKey, Number(r.alloc_id));
+        }
+      });
+
+      tbody.innerHTML = allAllocRows.slice(0, 100).map((r) => {
+        const lotKey = r.lot_no || `${r.vendor_key}_${r.ym_code || r.date_code}_${r.model_key}`;
+        const isLatest = Number(r.alloc_id) === latestByLot.get(lotKey);
+        const dt = r.creation_date ? String(r.creation_date).replace("T", " ").slice(0, 19) : "-";
+
+        return `
+          <tr>
+            <td>${r.alloc_id}</td>
+            <td>${escapeHtml(r.vendor_key)}</td>
+            <td>${escapeHtml(r.po_no || "-")}</td>
+            <td>${escapeHtml(r.line_no ?? "-")}</td>
+            <td>${escapeHtml(lotKey)}</td>
+            <td class="num"><strong>${Number(r.prod_qty || 0)}</strong></td>
+            <td>${escapeHtml(r.start_serial || r.serial_no || "-")}</td>
+            <td>${escapeHtml(r.end_serial || "-")}</td>
+            <td>${escapeHtml(dt)}</td>
+            <td>
+              ${
+                isLatest
+                  ? `<button class="btn btn-sm btn-warn" type="button" onclick="handleAdminReduceQty(${r.alloc_id}, ${Number(r.prod_qty || 0)})">調小數量</button>
+                     <button class="btn btn-sm btn-danger" type="button" onclick="handleAdminCancelAlloc(${r.alloc_id})">逆序取消</button>`
+                  : `<span style="color:var(--muted); font-size:12px;">非該批號最新一筆</span>`
+              }
+            </td>
+          </tr>
+        `;
+      }).join("");
+    }
+
+    async function handleAdminReduceQty(allocId, currentQty) {
+      const msgEl = document.getElementById("adminAllocMsg");
+      if (currentQty <= 1) {
+        alert("目前數量已為 1，若需歸零請使用「逆序取消」。");
+        return;
+      }
+      const input = window.prompt(`請輸入調小後的新數量（需為 1 ～ ${currentQty - 1} 之間的整數）：`);
+      if (!input) return;
+      const newQty = Number(input);
+      if (!Number.isInteger(newQty) || newQty < 1 || newQty >= currentQty) {
+        alert(`輸入無效：僅允許調小為 1 ～ ${currentQty - 1} 之間的整數。`);
+        return;
+      }
+
+      const { error } = await sbClient.rpc("admin_update_allocation_qty", {
+        p_admin_account: currentSession.login_account,
+        p_alloc_id: allocId,
+        p_new_qty: newQty
+      });
+
+      if (error) {
+        msgEl.className = "msg err";
+        msgEl.textContent = `調小數量失敗：${error.message}`;
+        return;
+      }
+      msgEl.className = "msg ok";
+      msgEl.textContent = `已將取號紀錄 #${allocId} 數量調小為 ${newQty} 並回退流水號進度。`;
+      await refreshScreen2Data();
+    }
+
+    async function handleAdminCancelAlloc(allocId) {
+      const msgEl = document.getElementById("adminAllocMsg");
+      if (!window.confirm(`確定要逆序取消取號紀錄 #${allocId} 並回退流水號進度嗎？`)) return;
+
+      const { error } = await sbClient.rpc("admin_cancel_allocation", {
+        p_admin_account: currentSession.login_account,
+        p_alloc_id: allocId
+      });
+
+      if (error) {
+        msgEl.className = "msg err";
+        msgEl.textContent = `逆序取消失敗：${error.message}`;
+        return;
+      }
+      msgEl.className = "msg ok";
+      msgEl.textContent = `已逆序取消取號紀錄 #${allocId} 並還原流水號進度。`;
+      await refreshScreen2Data();
+    }
+
+    async function loadLoginLogs() {
+      if (!currentSession || currentSession.role_code !== "A") return;
+      const tbody = document.getElementById("loginLogsBody");
+      const { data, error } = await sbClient.rpc("admin_get_login_logs", {
+        p_admin_account: currentSession.login_account
+      });
+
+      if (error) {
+        tbody.innerHTML = `<tr><td colspan="8" style="color:var(--danger);">讀取登入紀錄失敗：${escapeHtml(error.message)}</td></tr>`;
+        return;
+      }
+
+      allLoginLogs = Array.isArray(data) ? data : [];
+      renderLoginLogs();
+    }
+
+    function renderLoginLogs() {
+      const tbody = document.getElementById("loginLogsBody");
+      const statusFilter = document.getElementById("logStatusFilter").value;
+      const kw = document.getElementById("logSearchInput").value.trim().toLowerCase();
+
+      const filtered = allLoginLogs.filter((log) => {
+        if (statusFilter !== "ALL" && String(log.login_status || "") !== statusFilter) return false;
+        if (kw) {
+          const hay = [
+            log.login_account,
+            log.vendor_key,
+            log.vendor_name,
+            log.fail_reason,
+            log.user_agent
+          ]
+            .filter(Boolean)
+            .join(" ")
+            .toLowerCase();
+          if (!hay.includes(kw)) return false;
+        }
+        return true;
+      });
+
+      if (filtered.length === 0) {
+        tbody.innerHTML = `<tr><td colspan="8">無符合條件的登入紀錄</td></tr>`;
+        return;
+      }
+
+      tbody.innerHTML = filtered.slice(0, 200).map((log) => {
+        const dt = log.login_time ? String(log.login_time).replace("T", " ").slice(0, 19) : "-";
+        const isOk = log.login_status === "SUCCESS";
+        return `
+          <tr>
+            <td>${escapeHtml(dt)}</td>
+            <td><strong>${escapeHtml(log.login_account || "-")}</strong></td>
+            <td>${escapeHtml(log.role_code || "-")}</td>
+            <td>${escapeHtml(log.vendor_key || "-")}</td>
+            <td>${escapeHtml(log.vendor_name || "-")}</td>
+            <td style="color:${isOk ? "var(--ok)" : "var(--danger)"}; font-weight:700;">
+              ${escapeHtml(log.login_status || "-")}
+            </td>
+            <td>${escapeHtml(log.fail_reason || "-")}</td>
+            <td class="col-item-desc" title="${escapeHtml(log.user_agent || "-")}">${escapeHtml(log.user_agent || "-")}</td>
+          </tr>
+        `;
+      }).join("");
+    }
+  </script>
+</body>
+</html>
