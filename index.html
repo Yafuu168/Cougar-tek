@@ -266,7 +266,7 @@
     tbody tr.selected-row { background: #eff6ff; }
     .num { text-align: right; font-variant-numeric: tabular-nums; }
     .col-item-desc {
-      max-width: 240px;
+      max-width: 280px;
       white-space: nowrap;
       overflow: hidden;
       text-overflow: ellipsis;
@@ -383,14 +383,14 @@
           </div>
 
           <select id="vendorFilter" style="display:none; width:250px;" onchange="renderPoTable()">
-            <option value="ALL">全部供應商（vendor_key）</option>
+            <option value="ALL">全部供應商（KEY）</option>
           </select>
 
           <input
             id="poSearchInput"
             type="text"
             style="max-width:380px;"
-            placeholder="模糊搜尋：廠商名稱、PO 單號、料號、品名、機種／分類..."
+            placeholder="模糊搜尋：廠商名稱、PO 單號、料號、品名、機種碼..."
             oninput="renderPoTable()"
           />
 
@@ -402,15 +402,14 @@
             <thead>
               <tr>
                 <th>選取</th>
-                <th>vendor_key</th>
+                <th>KEY</th>
                 <th>廠商名稱</th>
                 <th>PO 單號</th>
                 <th>行號</th>
                 <th>PO Line 建立日</th>
                 <th>料號</th>
                 <th>品名</th>
-                <th>分類／機種</th>
-                <th>model_key</th>
+                <th>機種碼</th>
                 <th class="num">PO 數量</th>
                 <th class="num">已收數量</th>
                 <th class="num">剩餘可收</th>
@@ -418,7 +417,7 @@
               </tr>
             </thead>
             <tbody id="poTableBody">
-              <tr><td colspan="14">尚未載入 PO 資料</td></tr>
+              <tr><td colspan="13">尚未載入 PO 資料</td></tr>
             </tbody>
           </table>
         </div>
@@ -479,7 +478,7 @@
             <thead>
               <tr>
                 <th>建立時間</th>
-                <th>vendor_key</th>
+                <th>KEY</th>
                 <th>廠商名稱</th>
                 <th>PO 單號</th>
                 <th>行號</th>
@@ -525,7 +524,7 @@
             </select>
           </div>
           <div>
-            <label for="newAccVendorKey">vendor_key（條碼前兩碼）</label>
+            <label for="newAccVendorKey">KEY（條碼前兩碼）</label>
             <input id="newAccVendorKey" type="text" placeholder="例如：05 或 HEC" />
           </div>
           <div>
@@ -548,7 +547,7 @@
               <tr>
                 <th>登入帳號</th>
                 <th>角色</th>
-                <th>vendor_key</th>
+                <th>KEY</th>
                 <th>廠商／單位名稱</th>
                 <th>狀態</th>
                 <th>操作</th>
@@ -573,7 +572,7 @@
             <thead>
               <tr>
                 <th>alloc_id</th>
-                <th>vendor_key</th>
+                <th>KEY</th>
                 <th>PO 單號</th>
                 <th>行號</th>
                 <th>批號／前綴</th>
@@ -618,7 +617,7 @@
                 <th>登入時間</th>
                 <th>登入帳號</th>
                 <th>角色</th>
-                <th>vendor_key</th>
+                <th>KEY</th>
                 <th>廠商名稱</th>
                 <th>狀態</th>
                 <th>失敗原因</th>
@@ -741,7 +740,7 @@
         msgEl.textContent = "";
 
         const roleLabel = currentSession.role_code === "A" ? "管理員" : "廠商";
-        const welcome = `【${roleLabel}登入成功】歡迎 ${currentSession.vendor_name}（帳號：${currentSession.login_account}），鎖定 vendor_key / 條碼前兩碼「${currentSession.vendor_key}」。`;
+        const welcome = `【${roleLabel}登入成功】歡迎 ${currentSession.vendor_name}（帳號：${currentSession.login_account}），鎖定 KEY / 條碼前兩碼「${currentSession.vendor_key}」。`;
         enterApp(currentSession, welcome);
       } catch (err) {
         msgEl.className = "msg err";
@@ -771,7 +770,7 @@
       document.getElementById("sessionInfo").innerHTML =
         `登入帳號：<strong>${escapeHtml(user.login_account)}</strong>（${escapeHtml(user.vendor_name)}）` +
         `<span class="badge">${roleText}</span>` +
-        `<span class="badge">vendor_key / 前兩碼：${escapeHtml(user.vendor_key)}</span>`;
+        `<span class="badge">KEY / 前兩碼：${escapeHtml(user.vendor_key)}</span>`;
 
       document.getElementById("btnToScreen3").style.display = isAdmin ? "inline-block" : "none";
       document.getElementById("vendorFilter").style.display = isAdmin ? "inline-block" : "none";
@@ -837,7 +836,7 @@
         }
       } catch (_) {}
 
-      const options = [`<option value="ALL">全部供應商（vendor_key）</option>`];
+      const options = [`<option value="ALL">全部供應商（KEY）</option>`];
       Array.from(keyMap.keys()).sort().forEach((key) => {
         const names = Array.from(keyMap.get(key));
         const label = names.length > 0 ? `${key} - ${names.join(" / ")}` : key;
@@ -857,7 +856,7 @@
       if (!currentSession) return;
       const tbody = document.getElementById("poTableBody");
       const statusEl = document.getElementById("poStatus");
-      tbody.innerHTML = `<tr><td colspan="14">載入 PO 資料中...</td></tr>`;
+      tbody.innerHTML = `<tr><td colspan="13">載入 PO 資料中...</td></tr>`;
 
       let query = sbClient
         .from("cougar_po_sync")
@@ -872,7 +871,7 @@
 
       const { data, error } = await query;
       if (error) {
-        tbody.innerHTML = `<tr><td colspan="14" style="color:var(--danger);">讀取 PO 失敗：${escapeHtml(error.message)}</td></tr>`;
+        tbody.innerHTML = `<tr><td colspan="13" style="color:var(--danger);">讀取 PO 失敗：${escapeHtml(error.message)}</td></tr>`;
         statusEl.textContent = "";
         return;
       }
@@ -919,7 +918,6 @@
             row.line_no,
             row.item_no,
             row.item_desc,
-            row.category_segment,
             row.model_key
           ]
             .filter(Boolean)
@@ -931,7 +929,7 @@
       });
 
       if (filtered.length === 0) {
-        tbody.innerHTML = `<tr><td colspan="14">查無符合條件的 PO 資料</td></tr>`;
+        tbody.innerHTML = `<tr><td colspan="13">查無符合條件的 PO 資料</td></tr>`;
         statusEl.textContent = `顯示 0 筆 PO（模式：${poScope === "OPEN" ? "未結 PO" : "全部 PO"}）`;
         return;
       }
@@ -971,7 +969,6 @@
               <td>${escapeHtml(lineCrDate)}</td>
               <td>${escapeHtml(row.item_no)}</td>
               <td class="col-item-desc" title="${escapeHtml(itemDescText)}">${escapeHtml(itemDescText)}</td>
-              <td>${escapeHtml(row.category_segment || "-")}</td>
               <td><strong>${escapeHtml(row.model_key || "-")}</strong></td>
               <td class="num">${poQty}</td>
               <td class="num">${rcvQty}</td>
@@ -1061,7 +1058,7 @@
       }
       if (!selectedPo.model_key) {
         resultEl.className = "msg err";
-        resultEl.textContent = "防呆攔截：此筆 PO 缺少機種碼（model_key），無法取號。";
+        resultEl.textContent = "防呆攔截：此筆 PO 缺少機種碼，無法取號。";
         return;
       }
 
@@ -1268,7 +1265,7 @@
       }
 
       const headers = [
-        "建立時間", "vendor_key", "廠商名稱", "PO單號", "行號", "料號",
+        "建立時間", "KEY", "廠商名稱", "PO單號", "行號", "料號",
         "生產年月", "年月碼", "機種碼", "取號數量", "起始序號", "結束序號", "操作帳號", "註記"
       ];
       const csvLines = [
@@ -1358,7 +1355,7 @@
 
       if (!loginAccount || !vendorKey || !vendorName || !password) {
         msgEl.className = "msg err";
-        msgEl.textContent = "請完整填寫登入帳號、vendor_key、廠商名稱與初始密碼。";
+        msgEl.textContent = "請完整填寫登入帳號、KEY、廠商名稱與初始密碼。";
         return;
       }
 
