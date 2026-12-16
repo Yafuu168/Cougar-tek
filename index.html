@@ -126,7 +126,7 @@
     }
 
     .container {
-      max-width: 1520px;
+      max-width: 1560px;
       margin: 18px auto;
       padding: 0 20px 32px;
     }
@@ -270,6 +270,15 @@
       white-space: nowrap;
       overflow: hidden;
       text-overflow: ellipsis;
+    }
+    .remark-badge-admin {
+      display: inline-block;
+      padding: 2px 8px;
+      border-radius: 999px;
+      font-size: 12px;
+      font-weight: 700;
+      background: #fef3c7;
+      color: #92400e;
     }
 
     /* 取號操作面板 */
@@ -482,10 +491,11 @@
                 <th>起始序號 (From)</th>
                 <th>結束序號 (To)</th>
                 <th>操作帳號</th>
+                <th>註記</th>
               </tr>
             </thead>
             <tbody id="allocHistoryBody">
-              <tr><td colspan="13">尚未載入取號紀錄</td></tr>
+              <tr><td colspan="14">尚未載入取號紀錄</td></tr>
             </tbody>
           </table>
         </div>
@@ -627,7 +637,7 @@
   <script>
     // ==================== Supabase 連線設定 ====================
     const SUPABASE_URL = "https://mdegjcsoktuzgkaqjjce.supabase.co";
-    const SUPABASE_ANON_KEY = "sb_publishable_Ak265Q0gSc0nufTe07B6Pg_6jZR8WlG";
+    const SUPABASE_ANON_KEY = "sb_publishable_請替換為你的Publishable_Key";
     const sbClient = window.supabase.createClient(SUPABASE_URL, SUPABASE_ANON_KEY);
 
     // ==================== 全域狀態 ====================
@@ -992,6 +1002,21 @@
       quotaInput.value = `${usedQty} / ${poQty}（5%上限：${maxTolerance}）`;
     }
 
+    // 年月碼推算備援（1-9 -> A-I, 0 -> J）
+    function fallbackEncodeYm(ym) {
+      const clean = String(ym || "").replace(/[^0-9]/g, "");
+      if (clean.length !== 6) return "-";
+      const map = {
+        "1": "A", "2": "B", "3": "C", "4": "D", "5": "E",
+        "6": "F", "7": "G", "8": "H", "9": "I", "0": "J"
+      };
+      const yy = clean.slice(2, 4);
+      const mm = clean.slice(4, 6);
+      const mNum = Number(mm);
+      if (mNum < 1 || mNum > 12) return "-";
+      return `${map[yy[0]]}${map[yy[1]]}${mm}`;
+    }
+
     async function updateYmCodePreview() {
       const ym = document.getElementById("prodYearMonth").value;
       const previewEl = document.getElementById("ymCodePreview");
@@ -1001,11 +1026,11 @@
       }
       try {
         const { data, error } = await sbClient.rpc("cougar_encode_ym", {
-          p_prod_year_month: ym
+          p_ym: ym
         });
-        previewEl.value = !error && data ? String(data) : "待確認";
+        previewEl.value = !error && data ? String(data) : fallbackEncodeYm(ym);
       } catch (_) {
-        previewEl.value = "待確認";
+        previewEl.value = fallbackEncodeYm(ym);
       }
     }
 
@@ -1098,6 +1123,24 @@
     }
 
     // ==================== 取號紀錄檢視、匯出與管理員維護 ====================
+    function parseAllocRowFields(r) {
+      const dt = r.creation_date ? String(r.creation_date).replace("T", " ").slice(0, 19) : "-";
+      const modelVal = r.model_key || r.model_code || "-";
+      const actorVal = r.actor_account || r.created_by_acct || "-";
+      const ymCodeVal = r.ym_code || r.date_code || "-";
+
+      let fromSerial = r.start_serial || r.first_serial || "-";
+      let toSerial = r.end_serial || r.last_serial || "-";
+      if ((!r.start_serial && !r.first_serial) && r.serial_no) {
+        const parts = String(r.serial_no).split(/\s*[～~]\s*/);
+        fromSerial = parts[0] || r.serial_no;
+        toSerial = parts[1] || "-";
+      }
+
+      const remarkText = String(r.remark || "").trim();
+      return { dt, modelVal, actorVal, ymCodeVal, fromSerial, toSerial, remarkText };
+    }
+
     async function loadAllocView() {
       if (!currentSession) return;
       let query = sbClient
@@ -1112,7 +1155,7 @@
       const { data, error } = await query;
       if (error) {
         document.getElementById("allocHistoryBody").innerHTML =
-          `<tr><td colspan="13" style="color:var(--danger);">讀取取號紀錄失敗：${escapeHtml(error.message)}</td></tr>`;
+          `<tr><td colspan="14" style="color:var(--danger);">讀取取號紀錄失敗：${escapeHtml(error.message)}</td></tr>`;
         return;
       }
 
@@ -1164,14 +1207,20 @@
       const rows = getFilteredAllocRows();
 
       if (rows.length === 0) {
-        tbody.innerHTML = `<tr><td colspan="13">尚無取號紀錄</td></tr>`;
+        tbody.innerHTML = `<tr><td colspan="14">尚無取號紀錄</td></tr>`;
         statusEl.textContent = "共 0 筆取號紀錄";
         return;
       }
 
       tbody.innerHTML = rows
         .map((r) => {
-          const dt = r.creation_date ? String(r.creation_date).replace("T", " ").slice(0, 19) : "-";
+          const { dt, modelVal, actorVal, ymCodeVal, fromSerial, toSerial, remarkText } = parseAllocRowFields(r);
+          const remarkHtml = remarkText.includes("管理員代取")
+            ? `<span class="remark-badge-admin">${escapeHtml(remarkText)}</span>`
+            : remarkText
+            ? `<span style="color:var(--warn); font-weight:600;">${escapeHtml(remarkText)}</span>`
+            : `<span style="color:#9ca3af;">-</span>`;
+
           return `
             <tr>
               <td>${escapeHtml(dt)}</td>
@@ -1181,12 +1230,13 @@
               <td>${escapeHtml(r.line_no ?? "-")}</td>
               <td>${escapeHtml(r.item_no || "-")}</td>
               <td>${escapeHtml(r.prod_year_month || "-")}</td>
-              <td>${escapeHtml(r.ym_code || r.date_code || "-")}</td>
-              <td>${escapeHtml(r.model_key || "-")}</td>
+              <td>${escapeHtml(ymCodeVal)}</td>
+              <td><strong>${escapeHtml(modelVal)}</strong></td>
               <td class="num"><strong>${Number(r.prod_qty || 0)}</strong></td>
-              <td><strong>${escapeHtml(r.start_serial || r.serial_no || "-")}</strong></td>
-              <td><strong>${escapeHtml(r.end_serial || "-")}</strong></td>
-              <td>${escapeHtml(r.actor_account || "-")}</td>
+              <td><strong>${escapeHtml(fromSerial)}</strong></td>
+              <td><strong>${escapeHtml(toSerial)}</strong></td>
+              <td>${escapeHtml(actorVal)}</td>
+              <td>${remarkHtml}</td>
             </tr>
           `;
         })
@@ -1205,25 +1255,27 @@
 
       const headers = [
         "建立時間", "vendor_key", "廠商名稱", "PO單號", "行號", "料號",
-        "生產年月", "年月碼", "機種碼", "取號數量", "起始序號", "結束序號", "操作帳號"
+        "生產年月", "年月碼", "機種碼", "取號數量", "起始序號", "結束序號", "操作帳號", "註記"
       ];
       const csvLines = [
         headers.join(","),
         ...rows.map((r) => {
+          const { dt, modelVal, actorVal, ymCodeVal, fromSerial, toSerial, remarkText } = parseAllocRowFields(r);
           const vals = [
-            r.creation_date ? String(r.creation_date).replace("T", " ").slice(0, 19) : "",
+            dt === "-" ? "" : dt,
             r.vendor_key || "",
             r.vendor_name || "",
             r.po_no || "",
             r.line_no ?? "",
             r.item_no || "",
             r.prod_year_month || "",
-            r.ym_code || r.date_code || "",
-            r.model_key || "",
+            ymCodeVal === "-" ? "" : ymCodeVal,
+            modelVal === "-" ? "" : modelVal,
             r.prod_qty ?? 0,
-            r.start_serial || r.serial_no || "",
-            r.end_serial || "",
-            r.actor_account || ""
+            fromSerial === "-" ? "" : fromSerial,
+            toSerial === "-" ? "" : toSerial,
+            actorVal === "-" ? "" : actorVal,
+            remarkText
           ];
           return vals.map((v) => `"${String(v).replace(/"/g, '""')}"`).join(",");
         })
@@ -1372,10 +1424,11 @@
         return;
       }
 
-      // 找出每個 lot_no（或前綴）最新一筆 alloc_id
       const latestByLot = new Map();
       allAllocRows.forEach((r) => {
-        const lotKey = r.lot_no || `${r.vendor_key}_${r.ym_code || r.date_code}_${r.model_key}`;
+        const modelVal = r.model_key || r.model_code || "";
+        const ymCodeVal = r.ym_code || r.date_code || "";
+        const lotKey = r.lot_no || `${r.vendor_key}_${ymCodeVal}_${modelVal}`;
         const prevMax = latestByLot.get(lotKey) || 0;
         if (Number(r.alloc_id) > prevMax) {
           latestByLot.set(lotKey, Number(r.alloc_id));
@@ -1383,9 +1436,9 @@
       });
 
       tbody.innerHTML = allAllocRows.slice(0, 100).map((r) => {
-        const lotKey = r.lot_no || `${r.vendor_key}_${r.ym_code || r.date_code}_${r.model_key}`;
+        const { dt, modelVal, ymCodeVal, fromSerial, toSerial } = parseAllocRowFields(r);
+        const lotKey = r.lot_no || `${r.vendor_key}_${ymCodeVal}_${modelVal}`;
         const isLatest = Number(r.alloc_id) === latestByLot.get(lotKey);
-        const dt = r.creation_date ? String(r.creation_date).replace("T", " ").slice(0, 19) : "-";
 
         return `
           <tr>
@@ -1395,8 +1448,8 @@
             <td>${escapeHtml(r.line_no ?? "-")}</td>
             <td>${escapeHtml(lotKey)}</td>
             <td class="num"><strong>${Number(r.prod_qty || 0)}</strong></td>
-            <td>${escapeHtml(r.start_serial || r.serial_no || "-")}</td>
-            <td>${escapeHtml(r.end_serial || "-")}</td>
+            <td>${escapeHtml(fromSerial)}</td>
+            <td>${escapeHtml(toSerial)}</td>
             <td>${escapeHtml(dt)}</td>
             <td>
               ${
